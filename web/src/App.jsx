@@ -40,7 +40,7 @@ class App extends Component {
     const { zoomRel, originX, originY, canvasSizeX, canvasSizeY } = this.state;
     const displayArr = [
       ((originalPosX + originX) * canvasSizeX - canvasSizeX / 2) * zoomRel + canvasSizeX / 2,
-      ((originalPosY + originY) * canvasSizeY - canvasSizeY / 2) * zoomRel + canvasSizeY / 2
+      (((1-originalPosY) + originY) * canvasSizeY - canvasSizeY / 2) * zoomRel + canvasSizeY / 2
     ];
     return displayArr;
   }
