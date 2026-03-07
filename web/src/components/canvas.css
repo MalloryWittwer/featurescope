@@ -1,6 +1,5 @@
 #canvas {
     height: 100vh;
-    /* height: 100%; */
     overflow: hidden;
     width: 100%;
     background-color: aliceblue;
@@ -15,4 +14,26 @@
     #canvas {
         height: 60vh;
     }
+}
+
+.axes {
+    position: absolute;
+    background-color: black;
+    color: white;
+    text-align: center;
+    padding: 2px 5px;
+    min-width: 200px;
+    border-radius: 5px 5px 0px 0px;
+}
+
+.axis-horizontal {
+    bottom: 0px;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.axis-vertical {
+    left: 10px;
+    top: 50%;
+    transform: translateX(-50%) translateY(-50%) rotate(90deg);
 }

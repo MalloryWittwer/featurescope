@@ -81,7 +81,7 @@ class Canvas extends Component {
   };
 
   render() {
-    const { pointSize, displayDataSet } = this.props;
+    const { pointSize, displayDataSet, featureX, featureY } = this.props;
     const { toolTipImageUrl } = this.state;
     if (displayDataSet) {
       return (
@@ -94,16 +94,22 @@ class Canvas extends Component {
             const { id, x, y, thumbnail } = pointData;
             return (
               <Point
-              actionFnct={this.setToolTipImageFromLocalFiles}
-              key={id}
-              xPos={x}
-              yPos={y}
-              size={pointSize}
-              id={id}
-              thumbnail={thumbnail}
+                actionFnct={this.setToolTipImageFromLocalFiles}
+                key={id}
+                xPos={x}
+                yPos={y}
+                size={pointSize}
+                id={id}
+                thumbnail={thumbnail}
               />
             );
           })}
+          <div className="axes axis-horizontal">
+            <span>{featureX}</span><i class="fa-solid fa-right-long"></i>
+          </div>
+          <div className="axes axis-vertical">
+            <span>{featureY}</span><i class="fa-solid fa-right-long"></i>
+          </div>
           <Tooltip imageURL={toolTipImageUrl} />
         </div>
       );

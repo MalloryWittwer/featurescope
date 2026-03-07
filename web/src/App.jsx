@@ -189,6 +189,8 @@ class App extends Component {
       originalDataSet,
       featureOptions,
       imageFileMap,
+      featureX,
+      featureY,
     } = this.state;
 
     return (
@@ -199,6 +201,8 @@ class App extends Component {
             displayDataSet={displayDataSet}
             originalDataSet={originalDataSet}
             imageFileMap={imageFileMap}
+            featureX={featureX}
+            featureY={featureY}
           />
         </div>
         <div className="side-pannel">
