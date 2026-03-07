@@ -1,3 +1,4 @@
+import '@fortawesome/fontawesome-free/css/all.min.css'
 import "./canvas.css"
 import { Component } from "react";
 import Point from "./Point";
@@ -90,20 +91,22 @@ class Canvas extends Component {
           onMouseEnter={this.handleMouseEnter}
           onMouseLeave={this.handleMouseLeave}
         >
-          {displayDataSet.map((pointData) => {
-            const { id, x, y, thumbnail } = pointData;
-            return (
-              <Point
-                actionFnct={this.setToolTipImageFromLocalFiles}
-                key={id}
-                xPos={x}
-                yPos={y}
-                size={pointSize}
-                id={id}
-                thumbnail={thumbnail}
-              />
-            );
-          })}
+          <div className="no-overflow">
+            {displayDataSet.map((pointData) => {
+              const { id, x, y, thumbnail } = pointData;
+              return (
+                <Point
+                  actionFnct={this.setToolTipImageFromLocalFiles}
+                  key={id}
+                  xPos={x}
+                  yPos={y}
+                  size={pointSize}
+                  id={id}
+                  thumbnail={thumbnail}
+                />
+              );
+            })}
+          </div>
           <div className="axes axis-horizontal">
             <span>{featureX}</span><i class="fa-solid fa-right-long"></i>
           </div>

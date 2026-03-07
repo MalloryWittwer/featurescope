@@ -5,24 +5,21 @@ body {
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  min-height: 100vh;
-  min-height: -webkit-fill-available;
+  background-color: #282c34;
+  height: 100%;
+  overflow: hidden;
 }
 
 html {
-  height: -webkit-fill-available;
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 .App {
-  background-color: #282c34;
   display: flex;
-  align-items: center;
   justify-content: space-between;
   position: relative;
-}
-
-.canvas-wrapper {
-  width: 100%;
 }
 
 .side-pannel {
@@ -30,6 +27,7 @@ html {
   flex-direction: column;
   justify-content: space-around;
   align-items: center;
+  height: 100vh;
 }
 
 .dropdown-wrapper {

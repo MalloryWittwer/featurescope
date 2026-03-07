@@ -6,6 +6,7 @@
   height: 200px;
   border: 4px solid #282c34;
   background-color: black;
+  z-index: 999;
 }
 
 .tooltip img {

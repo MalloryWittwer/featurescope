@@ -195,16 +195,14 @@ class App extends Component {
 
     return (
       <div className="App">
-        <div className="canvas-wrapper">
-          <Canvas
-            pointSize={pointSize}
-            displayDataSet={displayDataSet}
-            originalDataSet={originalDataSet}
-            imageFileMap={imageFileMap}
-            featureX={featureX}
-            featureY={featureY}
-          />
-        </div>
+        <Canvas
+          pointSize={pointSize}
+          displayDataSet={displayDataSet}
+          originalDataSet={originalDataSet}
+          imageFileMap={imageFileMap}
+          featureX={featureX}
+          featureY={featureY}
+        />
         <div className="side-pannel">
           <div className="dropdown-wrapper">
             <DropArea
