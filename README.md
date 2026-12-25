@@ -99,6 +99,9 @@ images/
 Then, do:
 
 ```python
+from typing import Dict
+
+import numpy as np
 import featurescope
 
 # Define your featurizer
@@ -210,20 +213,22 @@ csv_path = featurescope.apply_to_label_image(
 **Example 2** with an *intensity image* and a *featurizer function*:
 
 ```python
+from typing import Dict
+
 import featurescope
 
 def minmax_featurizer(image) -> Dict:
     (...)
 
 label_image = (...) # A labelled array
-images = (...) # An intensity image corresponding to the labelled array
+image = (...) # An intensity image corresponding to the labelled array
 images_dir = "./images"  # An empty folder where to save the results
 
 csv_path = featurescope.apply_to_label_image(
     images_dir, 
     label_image, 
     image=image,
-    featurizer_funct=minmax_featurizer,
+    featurizer_func=minmax_featurizer,
 )
 ```
 
