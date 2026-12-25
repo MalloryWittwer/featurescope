@@ -7,6 +7,7 @@ The main concepts related to the *Featurescope* are defined below.
 > A local folder of images.
 
 - The images should be in `PNG`, `JPEG` or `TIFF` format.
+- Most browsers cannot display `TIFF` files, so the viewer shows a small thumbnail (64 x 64 pixels by default) when you hover over these images. Use `PNG` or `JPEG` for a sharper view.
 - They should be located in the same folder.
 
 Example:

@@ -46,11 +46,13 @@ class Dropdown extends Component {
   };
 
   render() {
+    const { options, value } = this.props;
     return (
       <div className="range-container">
         <label htmlFor="selector">{this.props.label}</label>
         <Select
-          options={this.props.options}
+          options={options}
+          value={options.find((option) => option.value === value) ?? null}
           styles={customStyles}
           onChange={this.handleUpdate}
           id="selector"

@@ -41,7 +41,7 @@ class Canvas extends Component {
   };
 
   setToolTipImageFromLocalFiles = async (imageID) => {
-    if (!imageID) return;
+    if (imageID == null) return; // 0 is a valid ID
 
     // const { imageFileMap } = this.state;
     const { originalDataSet, imageFileMap } = this.props;
@@ -70,7 +70,10 @@ class Canvas extends Component {
       return;
     }
 
-    const url = URL.createObjectURL(file);
+    // Most browsers cannot display TIFF files, so show the thumbnail instead
+    const url = /\.tiff?$/i.test(file.name)
+      ? `data:image/png;base64,${originalDataSet.thumbnail?.[rowIdx]}`
+      : URL.createObjectURL(file);
 
     // Clean up previous blob URL to avoid leaks
     const prev = this.state.toolTipImageUrl;

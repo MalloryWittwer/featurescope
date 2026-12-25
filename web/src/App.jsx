@@ -25,7 +25,18 @@ class App extends Component {
   }
 
   onDropAreaTriggered = (imageFileMap, originalDataSet, featureOptions) => {
-    this.setState({ imageFileMap, originalDataSet, featureOptions });
+    // Keep the selected features only if the new dataset has them
+    const keepIfAvailable = (feature) =>
+      featureOptions.some((option) => option.value === feature) ? feature : null;
+
+    this.setState((prev) => ({
+      imageFileMap,
+      originalDataSet,
+      featureOptions,
+      featureX: keepIfAvailable(prev.featureX),
+      featureY: keepIfAvailable(prev.featureY),
+      displayDataSet: null,
+    }), this.updateDataDisplay);
   }
 
   setFeatureX = (featureX) => {
@@ -211,11 +222,13 @@ class App extends Component {
             <Dropdown
               label={"Feature 1 (X)"}
               options={featureOptions}
+              value={featureX}
               actionFnct={this.setFeatureX}
             />
             <Dropdown
               label={"Feature 2 (Y)"}
               options={featureOptions}
+              value={featureY}
               actionFnct={this.setFeatureY}
             />
           </div>
