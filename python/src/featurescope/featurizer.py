@@ -2,7 +2,7 @@ import io
 import base64
 import os
 from pathlib import Path
-from typing import Callable, List, Optional, Union
+from typing import Callable, List, Optional, Tuple, Union
 
 import numpy as np
 import pandas as pd
@@ -43,8 +43,34 @@ def _letterbox_resize(pil_image: Image.Image) -> Image.Image:
     return thumbnail
 
 
+def _intensity_range(image: np.ndarray) -> Tuple[float, float]:
+    """Return the minimum and maximum finite values of an image."""
+    finite_values = image[np.isfinite(image)]
+    if finite_values.size == 0:
+        return 0.0, 0.0
+    return float(finite_values.min()), float(finite_values.max())
+
+
+def _to_display_image(
+    image: np.ndarray, intensity_range: Optional[Tuple[float, float]] = None
+) -> Image.Image:
+    """Convert an array to an 8-bit PIL image that can be displayed and saved as PNG.
+    Boolean and uint8 images are left unchanged. Other images are rescaled from `intensity_range` (by default, their own range) to [0, 255].
+    """
+    if image.dtype in (np.uint8, bool):
+        return Image.fromarray(image)
+
+    low, high = _intensity_range(image) if intensity_range is None else intensity_range
+    scale = (high - low) or 1.0  # to avoid division by zero
+    scaled = np.clip((image.astype(np.float64) - low) / scale, 0, 1) * 255
+    return Image.fromarray(np.nan_to_num(scaled).astype(np.uint8))
+
+
 def _encode_thumbnail(pil_image: Image.Image) -> str:
     """Compute an image thumbnail (preserve aspect ratio) and encode it to bytes for saving in a dataframe."""
+    # Pillow clips 16-bit, 32-bit and float images to [0, 255], so rescale them first
+    if pil_image.mode.startswith(("I", "F")):
+        pil_image = _to_display_image(np.asarray(pil_image))
     thumbnail = _letterbox_resize(pil_image)
     # Encode the thumbnail and store it in the CSV
     output = io.BytesIO()
@@ -82,8 +108,8 @@ def _normalize_numeric_columns(
     df_normed[numeric_cols] = df_normed[numeric_cols] * (1 - margin_rel)
     df_normed[numeric_cols] = df_normed[numeric_cols] + (margin_rel / 2)
 
-    # Add the image ID
-    df_normed["id"] = df_normed.index
+    # Add the image ID (the index may have duplicates or text, so use the row number)
+    df_normed["id"] = range(len(df_normed))
 
     # Keep only numeric columns + thumbnail and image_file columns
     numeric_cols = df_normed.select_dtypes(include=[np.number]).columns
@@ -114,19 +140,18 @@ def _setup_images_path(
         os.mkdir(images_path)
         print(f"ℹ️ Created: {images_path}")
     if ensure_empty:
-        existing_image_files = []
-        for ext in VALID_IMAGE_FORMATS:
-            existing_image_files.extend(images_path.glob(f"*.{ext}"))
-        if len(existing_image_files) > 0:
+        if len(_get_image_files(images_path)) > 0:
             raise RuntimeError(f"Images directory is not empty! ({images_path}).")
     return images_path
 
 
 def _get_image_files(images_path: Path) -> List[Path]:
-    image_files = []
-    for ext in VALID_IMAGE_FORMATS:
-        image_files.extend(images_path.glob(f"*.{ext}"))
-    return image_files
+    """List the image files in a directory, sorted by path. The case of the file extensions is ignored."""
+    return sorted(
+        path
+        for path in images_path.iterdir()
+        if path.suffix.lower().lstrip(".") in VALID_IMAGE_FORMATS
+    )
 
 
 def apply_to_images(
@@ -237,15 +262,15 @@ def apply_to_label_image(
 
     # Apply the featurizer function
     records = []
+    intensity_range = _intensity_range(image_)
     for idx, image_roi in enumerate(df["image_intensity"].values):
-        pil_image = Image.fromarray(image_roi)
-        image_arr = np.asarray(pil_image)
+        pil_image = _to_display_image(image_roi, intensity_range)
         image_file = images_path / f"{idx:03d}.png"
         pil_image.save(image_file)
         measurements = {}
         if featurizer_func:
             measurements = measurements | featurizer_func(
-                image_arr, **featurizer_kwargs
+                image_roi.copy(), **featurizer_kwargs
             )
         measurements["thumbnail"] = _encode_thumbnail(pil_image)
         measurements["image_file"] = image_file
@@ -304,7 +329,11 @@ def apply_from_images_df(
                     )
                 image_paths.append(file_path)
             df["image_file"] = image_paths
-            pil_images: List[Image.Image] = [_load_image(f) for f in image_paths]
+            # Open one file at a time to stay below the system's open file limit
+            thumbnails = []
+            for image_path in image_paths:
+                with _load_image(image_path) as pil_image:
+                    thumbnails.append(_encode_thumbnail(pil_image))
         else:
             raise RuntimeError(
                 f"A `filename_column` is needed to match image files in the images directory ({images_path})"
@@ -328,13 +357,14 @@ def apply_from_images_df(
             for idx in range(n_files)
         ]
         pil_images: List[Image.Image] = [
-            Image.fromarray(arr) for arr in df[image_column].values
+            _to_display_image(arr) for arr in df[image_column].values
         ]
         for pil_image, image_file in zip(pil_images, df["image_file"].values):
             pil_image.save(image_file)
+        thumbnails = [_encode_thumbnail(pil_image) for pil_image in pil_images]
 
     # We now have image_path values
-    df["thumbnail"] = [_encode_thumbnail(pil_image) for pil_image in pil_images]
+    df["thumbnail"] = thumbnails
     df_normed = _normalize_numeric_columns(df)
     return _save_csv(df_normed, images_path)
 
@@ -395,12 +425,17 @@ def apply_from_label_image_df(
             )
         )
         df = df.merge(df_, on="label")
+        intensity_range = _intensity_range(image_)
+    else:
+        # Use the range over all objects, so that they can be compared
+        ranges = [_intensity_range(roi) for roi in df["image_intensity"].values]
+        intensity_range = min(r[0] for r in ranges), max(r[1] for r in ranges)
 
     # Save the images, compute thumbnails
     image_files = []
     encoded_thumbnails = []
     for idx, image_intensity in enumerate(df["image_intensity"].values):
-        pil_image = Image.fromarray(image_intensity)
+        pil_image = _to_display_image(image_intensity, intensity_range)
         image_file = images_path / f"{idx:03d}.png"
         pil_image.save(image_file)
         encoded_thumbnails.append(_encode_thumbnail(pil_image))
