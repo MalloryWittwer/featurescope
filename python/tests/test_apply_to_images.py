@@ -3,6 +3,9 @@ AI disclosure:
 This test suite was generated with Claude Haiku 4.5 from a draft and detailed prompt instructions.
 """
 
+import base64
+import io
+
 import pytest
 import tempfile
 import shutil
@@ -282,3 +285,59 @@ def test_apply_to_images_creates_dataset_csv(images_dir_with_samples):
 
     assert csv_path.name == "features.csv"
     assert csv_path.parent == Path(images_dir_with_samples)
+
+
+def test_apply_to_images_uppercase_extensions(temp_images_dir):
+    """Test that image extensions are matched regardless of case."""
+    file_names = ["a.png", "b.PNG", "c.JPG"]
+    for file_name in file_names:
+        img = Image.fromarray(np.zeros((8, 8), dtype=np.uint8))
+        img.save(Path(temp_images_dir) / file_name)
+
+    csv_path = apply_to_images(
+        images_dir=temp_images_dir,
+        featurizer_func=minmax_featurizer,
+    )
+
+    df = pd.read_csv(csv_path, index_col=0)
+    assert [Path(f).name for f in df["image_file"]] == file_names
+
+
+def _decode_thumbnail(thumbnail: str) -> np.ndarray:
+    return np.asarray(Image.open(io.BytesIO(base64.b64decode(thumbnail))))
+
+
+@pytest.mark.parametrize(
+    "low, high, dtype", [(500, 4000, np.uint16), (0, 1, np.float32)]
+)
+def test_apply_to_images_thumbnail_contrast(temp_images_dir, low, high, dtype):
+    """Test that thumbnails of 16-bit and float images show dark and bright pixels."""
+    ramp = np.linspace(low, high, 64 * 64).reshape(64, 64).astype(dtype)
+    Image.fromarray(ramp).save(Path(temp_images_dir) / "ramp.tif")
+    featurizer_inputs = []
+
+    def featurizer(image):
+        featurizer_inputs.append(image)
+        return {"mean": float(image.mean())}
+
+    csv_path = apply_to_images(temp_images_dir, featurizer)
+
+    thumbnail = _decode_thumbnail(pd.read_csv(csv_path)["thumbnail"][0])
+    assert thumbnail.min() == 0
+    assert thumbnail.max() == 255
+    assert 120 < thumbnail.mean() < 135
+    # The featurizer must get the original values
+    np.testing.assert_array_equal(featurizer_inputs[0], ramp)
+
+
+def test_apply_to_images_normalized_values(temp_images_dir):
+    """Test that values are rescaled to [0.1, 0.9], in proportion to the original values."""
+    for file_name, value in {"a.png": 5, "b.png": 0, "c.png": 10}.items():
+        img = Image.fromarray(np.full((8, 8), value, dtype=np.uint8))
+        img.save(Path(temp_images_dir) / file_name)
+
+    csv_path = apply_to_images(temp_images_dir, mean_featurizer)
+
+    df = pd.read_csv(csv_path, index_col=0)
+    mean_by_file = {Path(f).name: m for f, m in zip(df["image_file"], df["mean"])}
+    assert mean_by_file == pytest.approx({"a.png": 0.5, "b.png": 0.1, "c.png": 0.9})
