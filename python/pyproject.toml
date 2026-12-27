@@ -20,10 +20,6 @@ classifiers = [
 ]
 
 dependencies = [
-    "fastapi",
-    "uvicorn",
-    "python-multipart",
-    "requests",
     "Pillow",
     "numpy",
     "pandas",

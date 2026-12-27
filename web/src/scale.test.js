@@ -4,7 +4,7 @@ const labels = (low, high) => makeTicks(low, high).map(({ label }) => label);
 
 test("toNumbers keeps numbers and marks missing and infinite values", () => {
   expect(toNumbers([1, null, "inf", "-inf", 2.5])).toEqual([1, null, null, null, 2.5]);
-  expect(toNumbers(["1e+20", 3])).toEqual([1e20, 3]); // PapaParse leaves large numbers as text
+  expect(toNumbers(["1e+20", 3])).toEqual([1e20, 3]);
 });
 
 test("toNumbers refuses columns that cannot be placed on an axis", () => {

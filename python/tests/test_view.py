@@ -95,6 +95,49 @@ def test_size_of_previews(tmp_path):
     assert previews[1].getextrema() == ((0, 255),) * 3  # 16-bit images use the full range
 
 
+@pytest.fixture
+def low_open_file_limit():
+    """Allow at most 100 open files during a test."""
+    resource = pytest.importorskip("resource")  # Not available on Windows
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (100, hard))
+    yield 100
+    resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+
+
+def test_more_images_than_open_file_limit(tmp_path, low_open_file_limit):
+    """Test that image files are not all kept open at the same time."""
+    paths = [tmp_path / f"{i:03d}.png" for i in range(low_open_file_limit + 20)]
+    for path in paths:
+        Image.fromarray(np.zeros((8, 8), dtype=np.uint8)).save(path)
+
+    data = _read_data(view(pd.DataFrame({"a": range(len(paths))}), images=paths)._page)
+
+    assert len(data["previews"]) == len(paths)
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.int64, np.float64])
+def test_contrast_of_arrays(dtype):
+    """Test that images are rescaled to [0, 255], unless they are uint8."""
+    image = np.array([[0, 100], [150, 200]], dtype=dtype)
+    data = _read_data(view(pd.DataFrame({"a": [1]}), images=[image])._page)
+    preview = np.asarray(_decode(data["previews"][0]).convert("L"))
+    expected = image if dtype == np.uint8 else [[0, 127], [191, 255]]
+    np.testing.assert_array_equal(preview, expected)
+
+
+@pytest.mark.parametrize("low, high, dtype", [(500, 4000, np.uint16), (0, 1, np.float32)])
+def test_contrast_of_files(tmp_path, low, high, dtype):
+    """Test that 16-bit and float files show dark and bright pixels."""
+    ramp = np.linspace(low, high, 64 * 64).reshape(64, 64).astype(dtype)
+    Image.fromarray(ramp).save(tmp_path / "ramp.TIF")
+    data = _read_data(view(pd.DataFrame({"a": [1]}), images=[tmp_path / "ramp.TIF"])._page)
+    for key in ["thumbnails", "previews"]:
+        pixels = np.asarray(_decode(data[key][0]))
+        assert (pixels.min(), pixels.max()) == (0, 255)
+        assert 120 < pixels.mean() < 135
+
+
 def test_selected_columns(df):
     data = _read_data(
         view(df, _constant_images(1, 2, 3), x="area", y="id", color="species")._page

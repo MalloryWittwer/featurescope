@@ -1,14 +1,13 @@
 import { Component } from "react";
 import Canvas from "./components/Canvas";
 import Dropdown from "./components/Dropdown";
-import DropArea from "./components/DropArea";
 import Legend from "./components/Legend";
 import { makeColoring } from "./colors";
 import { makeDataSet } from "./dataset";
 import { makeScale, makeTicks } from "./scale";
 
-// Keep the selected features that the new dataset has, and fill in the others
-// with its first features, so that a plot is visible right after loading.
+// Keep the requested features, and fill in the others with the first features of
+// the dataset, so that a plot is visible right after loading.
 const selectFeatures = (selected, featureOptions) => {
   const available = featureOptions.map((option) => option.value);
   const kept = selected.map((feature) => (available.includes(feature) ? feature : null));
@@ -26,6 +25,8 @@ const getMissingPlotMessage = (featureOptions) => {
   }
   return "Select a feature for X and Y to see the plot.";
 };
+
+const NO_DATA_MESSAGE = "No data to show. In Python, use featurescope.view() to open your images.";
 
 const NO_COLOR = "";
 
@@ -56,24 +57,21 @@ class App extends Component {
     };
   }
 
-  loadDataSet = (images, columns) => {
+  loadDataSet = ({ images, columns, selection }) => {
     const { originalDataSet, featureOptions, colorOptions } = makeDataSet(columns);
-    this.setState((prev) => {
-      const [featureX, featureY] = selectFeatures([prev.featureX, prev.featureY], featureOptions);
-      const colorColumn = colorOptions.some((option) => option.value === prev.colorColumn)
-        ? prev.colorColumn
-        : NO_COLOR;
-      return {
-        images,
-        originalDataSet,
-        featureOptions,
-        featureX,
-        featureY,
-        colorOptions,
-        colorColumn,
-        coloring: colorColumn ? makeColoring(originalDataSet[colorColumn]) : null,
-        displayDataSet: null,
-      };
+    const [featureX, featureY] = selectFeatures([selection.x, selection.y], featureOptions);
+    const colorColumn = colorOptions.some((option) => option.value === selection.color)
+      ? selection.color
+      : NO_COLOR;
+    this.setState({
+      images,
+      originalDataSet,
+      featureOptions,
+      featureX,
+      featureY,
+      colorOptions,
+      colorColumn,
+      coloring: colorColumn ? makeColoring(originalDataSet[colorColumn]) : null,
     }, this.updateDataDisplay);
   }
 
@@ -286,15 +284,7 @@ class App extends Component {
     this.setupEventListeners();
 
     const { embeddedData } = this.props;
-    if (embeddedData) {
-      const { images, columns, selection } = embeddedData;
-      this.setState({
-        featureX: selection.x,
-        featureY: selection.y,
-        colorColumn: selection.color ?? NO_COLOR,
-      });
-      this.loadDataSet(images, columns);
-    }
+    if (embeddedData) this.loadDataSet(embeddedData);
   };
 
   render = () => {
@@ -327,15 +317,10 @@ class App extends Component {
           nHidden={nHidden}
           ticksX={ticksX}
           ticksY={ticksY}
-          missingPlotMessage={originalDataSet && getMissingPlotMessage(featureOptions)}
+          missingPlotMessage={originalDataSet ? getMissingPlotMessage(featureOptions) : NO_DATA_MESSAGE}
         />
         <div className="side-pannel">
           <div className="dropdown-wrapper">
-            {!this.props.embeddedData && (
-              <DropArea
-                actionFnct={this.loadDataSet}
-              />
-            )}
             <Dropdown
               label={"Feature 1 (X)"}
               options={featureOptions}

@@ -2,12 +2,12 @@
 const MARGIN = 0.1;
 
 const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
-const INFINITE = /^[-+]?inf$/i; // How Pandas writes infinite values
+const INFINITE = /^[-+]?inf$/i;
 
 const isNumeric = (value) =>
   typeof value === "number" || NUMBER.test(value) || INFINITE.test(value);
 
-// Convert the values of a CSV column to numbers, or return null if it isn't a numeric column.
+// Convert the values of a column to numbers, or return null if it isn't a numeric column.
 // Missing and infinite values become null, because they have no position on an axis.
 export const toNumbers = (values) => {
   if (!values.every((value) => value === null || isNumeric(value))) return null;

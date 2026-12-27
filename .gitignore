@@ -50,9 +50,12 @@ share/python-wheels/
 **.db
 **.csv
 data/
+web/demo/
 old/
 pretrained_models/
 trained_models/
 notebooks/
 **/_version.py
 todo.txt
+
+DESIGN_REVIEW.md

@@ -3,6 +3,7 @@ import html
 import io
 import json
 import math
+import os
 import secrets
 import time
 import webbrowser
@@ -17,14 +18,7 @@ from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
 from skimage.measure import regionprops
 from tqdm import tqdm
 
-from .featurizer import (
-    THUMBNAIL_SIZE,
-    _contains_images,
-    _letterbox_resize,
-    _load_image,
-    _to_display_image,
-)
-
+THUMBNAIL_SIZE = int(os.getenv("THUMBNAIL_SIZE", 64))
 PREVIEW_SIZE = 256
 NOTEBOOK_HEIGHT = 600
 
@@ -103,6 +97,61 @@ def _open_in_browser(page: str, timeout: float = 30) -> bool:
         while not is_sent and time.monotonic() < deadline:
             server.handle_request()
     return is_sent
+
+
+def _load_image(image_file: Union[Path, str]) -> Image.Image:
+    """Load an image using Pillow."""
+    image_path = Path(image_file)
+    if not image_path.exists():
+        raise FileNotFoundError(f"Image file does not exist: {image_path}")
+    try:
+        pil_image = Image.open(image_path)
+    except Exception as e:
+        raise OSError(f"Could not read image file {image_path}: {e}") from e
+
+    return pil_image
+
+
+def _letterbox_resize(pil_image: Image.Image) -> Image.Image:
+    """Resize a PIL image to a square thumbnail in letterbox style (with black margins)."""
+    pil_image = pil_image.convert("RGB")
+    thumbnail = ImageOps.pad(
+        pil_image,
+        size=(THUMBNAIL_SIZE, THUMBNAIL_SIZE),
+        method=Image.Resampling.LANCZOS,
+        color=(0, 0, 0),
+        centering=(0.5, 0.5),
+    )
+
+    return thumbnail
+
+
+def _intensity_range(image: np.ndarray) -> Tuple[float, float]:
+    """Return the minimum and maximum finite values of an image."""
+    finite_values = image[np.isfinite(image)]
+    if finite_values.size == 0:
+        return 0.0, 0.0
+    return float(finite_values.min()), float(finite_values.max())
+
+
+def _to_display_image(
+    image: np.ndarray, intensity_range: Optional[Tuple[float, float]] = None
+) -> Image.Image:
+    """Convert an array to an 8-bit PIL image that can be displayed and saved as PNG.
+    Boolean and uint8 images are left unchanged. Other images are rescaled from `intensity_range` (by default, their own range) to [0, 255].
+    """
+    if image.dtype in (np.uint8, bool):
+        return Image.fromarray(image)
+
+    low, high = _intensity_range(image) if intensity_range is None else intensity_range
+    scale = (high - low) or 1.0  # to avoid division by zero
+    scaled = np.clip((image.astype(np.float64) - low) / scale, 0, 1) * 255
+    return Image.fromarray(np.nan_to_num(scaled).astype(np.uint8))
+
+
+def _contains_images(column: pd.Series) -> bool:
+    """Check if a DataFrame column contains images (NumPy arrays or PIL images)."""
+    return any(isinstance(value, (np.ndarray, Image.Image)) for value in column)
 
 
 def _encode_image(pil_image: Image.Image, image_format: str) -> str:

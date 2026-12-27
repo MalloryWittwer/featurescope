@@ -8,7 +8,6 @@ class Canvas extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      toolTipImageUrl: null,
       hoveredId: null,
     };
   }
@@ -34,28 +33,21 @@ class Canvas extends Component {
   };
 
   setToolTipImage = (rowIdx) => {
-    const url = this.props.images.getPreviewUrl(rowIdx);
-
-    // Clean up previous blob URL to avoid leaks
-    const prev = this.state.toolTipImageUrl;
-    if (typeof prev === "string" && prev.startsWith("blob:")) {
-      URL.revokeObjectURL(prev);
-    }
-
-    this.setState({ toolTipImageUrl: url, hoveredId: rowIdx });
+    this.setState({ hoveredId: rowIdx });
   };
 
-  // File name and original values of the hovered image
+  // Preview, name and original values of the hovered image
   getToolTipInfo = () => {
     const { images, originalDataSet, featureX, featureY, colorColumn } = this.props;
     const rowIdx = this.state.hoveredId;
-    // No image was hovered yet, or a dataset with fewer images was loaded since
-    if (rowIdx === null || rowIdx >= images.names.length) return { fileName: null, values: [] };
+    // No image was hovered yet
+    if (rowIdx === null) return { imageURL: null, fileName: null, values: [] };
 
     const names = ["label", featureX, featureY, colorColumn].filter(
       (name, i, all) => name && originalDataSet[name] && all.indexOf(name) === i
     );
     return {
+      imageURL: images.previews[rowIdx],
       fileName: images.names[rowIdx],
       values: names.map((name) => ({ name, value: formatValue(originalDataSet[name][rowIdx]) })),
     };
@@ -63,9 +55,9 @@ class Canvas extends Component {
 
   render() {
     const { pointSize, displayDataSet, featureX, featureY, nHidden, ticksX, ticksY } = this.props;
-    const { toolTipImageUrl, hoveredId } = this.state;
+    const { hoveredId } = this.state;
     if (displayDataSet) {
-      const { fileName, values } = this.getToolTipInfo();
+      const { imageURL, fileName, values } = this.getToolTipInfo();
       return (
         <div
           id="canvas"
@@ -111,7 +103,7 @@ class Canvas extends Component {
             <span>{featureY}</span>→
           </div>
           <Tooltip
-            imageURL={toolTipImageUrl}
+            imageURL={imageURL}
             fileName={fileName}
             values={values}
             point={displayDataSet.find(({ id }) => id === hoveredId)}
