@@ -1,4 +1,3 @@
-import '@fortawesome/fontawesome-free/css/all.min.css'
 import "./canvas.css"
 import { Component } from "react";
 import Point from "./Point";
@@ -34,47 +33,8 @@ class Canvas extends Component {
     document.removeEventListener("keyup", this.keyUpListener);
   };
 
-  getRowIndexById = (id) => {
-    const { originalDataSet } = this.props;
-    const ids = originalDataSet?.id;
-    if (!ids) return -1;
-    // Ensure number comparison if ids are numbers
-    return ids.findIndex((x) => Number(x) === Number(id));
-  };
-
-  setToolTipImageFromLocalFiles = async (imageID) => {
-    if (imageID == null) return; // 0 is a valid ID
-
-    // const { imageFileMap } = this.state;
-    const { originalDataSet, imageFileMap } = this.props;
-
-    if (!originalDataSet || !imageFileMap) return;
-
-    const rowIdx = this.getRowIndexById(imageID);
-    if (rowIdx < 0) {
-      console.warn("Image ID not found in dataset:", imageID);
-      return;
-    }
-
-    const imagePathFromCsv = originalDataSet.image_file?.[rowIdx];
-    if (!imagePathFromCsv) return;
-
-    // IMPORTANT: CSV path must match how you keyed files.
-    // Best practice: store relative paths in CSV (e.g. "images/cat.png"), not absolute OS paths.
-    const normalized = String(imagePathFromCsv).replaceAll("\\", "/");
-
-    const file =
-      imageFileMap.get(normalized) ||
-      imageFileMap.get(normalized.split("/").pop()); // basename fallback
-
-    if (!file) {
-      console.warn("No matching uploaded file for path:", normalized);
-    }
-
-    // Most browsers cannot display TIFF files, so show the thumbnail instead (also if there is no file)
-    const url = !file || /\.tiff?$/i.test(file.name)
-      ? `data:image/png;base64,${originalDataSet.thumbnail?.[rowIdx]}`
-      : URL.createObjectURL(file);
+  setToolTipImage = (rowIdx) => {
+    const url = this.props.images.getPreviewUrl(rowIdx);
 
     // Clean up previous blob URL to avoid leaks
     const prev = this.state.toolTipImageUrl;
@@ -82,20 +42,21 @@ class Canvas extends Component {
       URL.revokeObjectURL(prev);
     }
 
-    this.setState({ toolTipImageUrl: url, hoveredId: imageID });
+    this.setState({ toolTipImageUrl: url, hoveredId: rowIdx });
   };
 
   // File name and original values of the hovered image
   getToolTipInfo = () => {
-    const { originalDataSet, featureX, featureY, colorColumn } = this.props;
-    const rowIdx = this.getRowIndexById(this.state.hoveredId);
-    if (rowIdx < 0) return { fileName: null, values: [] };
+    const { images, originalDataSet, featureX, featureY, colorColumn } = this.props;
+    const rowIdx = this.state.hoveredId;
+    // No image was hovered yet, or a dataset with fewer images was loaded since
+    if (rowIdx === null || rowIdx >= images.names.length) return { fileName: null, values: [] };
 
     const names = ["label", featureX, featureY, colorColumn].filter(
       (name, i, all) => name && originalDataSet[name] && all.indexOf(name) === i
     );
     return {
-      fileName: String(originalDataSet.image_file?.[rowIdx]).split(/[\\/]/).pop(),
+      fileName: images.names[rowIdx],
       values: names.map((name) => ({ name, value: formatValue(originalDataSet[name][rowIdx]) })),
     };
   };
@@ -116,7 +77,7 @@ class Canvas extends Component {
               const { id, x, y, thumbnail, color } = pointData;
               return (
                 <Point
-                  actionFnct={this.setToolTipImageFromLocalFiles}
+                  actionFnct={this.setToolTipImage}
                   key={id}
                   xPos={x}
                   yPos={y}
@@ -144,10 +105,10 @@ class Canvas extends Component {
             </div>
           )}
           <div className="axes axis-horizontal">
-            <span>{featureX}</span><i class="fa-solid fa-right-long"></i>
+            <span>{featureX}</span>→
           </div>
           <div className="axes axis-vertical">
-            <span>{featureY}</span><i class="fa-solid fa-right-long"></i>
+            <span>{featureY}</span>→
           </div>
           <Tooltip
             imageURL={toolTipImageUrl}

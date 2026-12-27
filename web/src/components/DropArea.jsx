@@ -1,8 +1,7 @@
 import "./droparea.css"
 import { Component } from "react";
 import Papa from "papaparse";
-import { canColorBy } from "../colors";
-import { toNumbers } from "../scale";
+import { makeFolderImages } from "../dataset";
 
 // The column without a name is the index of the dataframe
 const NON_FEATURE_KEYS = ["", "id", "image_file", "thumbnail"];
@@ -98,21 +97,22 @@ class DropArea extends Component {
                 const rows = results.data;
 
                 // If headers are missing / weird, results.meta.fields can help debug
-                const originalDataSet = this.rowsToColumnObject(rows);
-                const featureOptions = this.buildFeatureOptions(originalDataSet);
-                const colorOptions = this.buildColorOptions(originalDataSet);
+                const table = this.rowsToColumnObject(rows);
+                const columns = Object.entries(table).filter(
+                    ([name]) => !NON_FEATURE_KEYS.includes(name)
+                );
+                const images = makeFolderImages(
+                    table.image_file ?? rows.map(() => null),
+                    table.thumbnail ?? rows.map(() => null),
+                    imageFileMap
+                );
 
                 this.setState({
                     folderName: inferredFolderName,
                     csvName: csvFile.name,
                     imageCount,
                     uiError: null,
-
-                    // originalDataSet,
-                    // featureOptions,
-                    // imageFileMap,
-
-                }, this.props.actionFnct(imageFileMap, originalDataSet, featureOptions, colorOptions));
+                }, this.props.actionFnct(images, columns));
             },
             error: (err) => {
                 console.error("CSV parse error:", err);
@@ -132,21 +132,6 @@ class DropArea extends Component {
         e.target.value = "";
     };
 
-    buildFeatureOptions = (originalDataSet) => {
-        // Only numeric columns can be placed on an axis
-        return Object.keys(originalDataSet)
-            .filter((key) => !NON_FEATURE_KEYS.includes(key))
-            .filter((key) => toNumbers(originalDataSet[key]) !== null)
-            .map((key) => ({ value: key, label: key }));
-    };
-
-    buildColorOptions = (originalDataSet) => {
-        return Object.keys(originalDataSet)
-            .filter((key) => !NON_FEATURE_KEYS.includes(key))
-            .filter((key) => canColorBy(originalDataSet[key]))
-            .map((key) => ({ value: key, label: key }));
-    };
-
     rowsToColumnObject = (rows) => {
         if (!rows.length) return {};
         const cols = Object.keys(rows[0]);
@@ -154,9 +139,6 @@ class DropArea extends Component {
         for (const c of cols) out[c] = [];
         for (const row of rows) {
             for (const c of cols) out[c].push(row[c] ?? null);
-        }
-        for (const c of cols) {
-            if (!NON_FEATURE_KEYS.includes(c)) out[c] = toNumbers(out[c]) ?? out[c];
         }
         return out;
     };

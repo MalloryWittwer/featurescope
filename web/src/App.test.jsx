@@ -165,8 +165,8 @@ test("a selected feature is kept, and not selected twice, in a folder without th
 });
 
 test.each([
-  [[], "No numeric feature found in the CSV file. Two are needed for a plot."],
-  [["area"], "Only one numeric feature found in the CSV file (area). Two are needed for a plot."],
+  [[], "No numeric feature found. Two are needed for a plot."],
+  [["area"], "Only one numeric feature found (area). Two are needed for a plot."],
   [["label", "area"], "Select a feature for X and Y to see the plot."],
 ])("a folder with the features %j shows a message", async (features, message) => {
   render(<App />);
@@ -250,4 +250,36 @@ test("images are colored by the selected column", async () => {
   await loadFolder(makeFolder(5, { prefix: "b" }));
   expect(outlines()).toEqual(["", "", "", "", ""]);
   expect(queryAll(".legend")).toHaveLength(0);
+});
+
+test("embedded data is shown without a folder, with the requested columns", () => {
+  const embeddedData = {
+    columns: [
+      ["id", [7, 8, 9]],
+      ["area", [100, 200, 900]],
+      ["mean", [5, null, 7]],
+      ["species", ["cat", "dog", "cat"]],
+    ],
+    images: {
+      names: ["a.png", "b.png", "c.png"],
+      thumbnails: ["data:a", "data:b", "data:c"],
+      getPreviewUrl: (i) => `data:preview${i}`,
+    },
+    selection: { x: "mean", y: null, color: "species" },
+  };
+  render(<App embeddedData={embeddedData} />);
+
+  expect(screen.queryByText(/Drop an image folder/)).not.toBeInTheDocument();
+  expect(selectedFeatures()).toEqual(["mean", "id"]);
+  expect(queryAll(".legend-group").map((group) => group.textContent)).toEqual(["cat", "dog"]);
+  expect(screen.getByText("1 image not shown (no value)")).toBeInTheDocument();
+
+  hoverPoint(1); // The second image has no value
+  expect(screen.getByAltText("tooltip")).toHaveAttribute("src", "data:preview2");
+  expect(queryAll(".tooltip-info > *").map((line) => line.textContent)).toEqual([
+    "c.png",
+    "mean7",
+    "id9",
+    "speciescat",
+  ]);
 });

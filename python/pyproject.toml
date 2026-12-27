@@ -41,6 +41,10 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# The web app, made with `npm run build:viewer` in the web folder
+[tool.setuptools.package-data]
+featurescope = ["viewer.html"]
+
 [tool.setuptools_scm]
 root = ".."
 relative_to = "pyproject.toml"

@@ -1,0 +1,185 @@
+import base64
+import io
+import json
+import re
+import threading
+import urllib.error
+import urllib.request
+
+import numpy as np
+import pandas as pd
+import pytest
+from PIL import Image
+
+from featurescope import view, viewer
+
+
+def _read_data(page: str) -> dict:
+    """Return the data that is embedded in a page."""
+    data = re.search(r'id="featurescope-data">(.*?)</script>', page, re.DOTALL)[1]
+    return json.loads(data)
+
+
+def _decode(url: str) -> Image.Image:
+    return Image.open(io.BytesIO(base64.b64decode(url.split(",")[1])))
+
+
+def _constant_images(*values, size=8):
+    return [np.full((size, size), value, dtype=np.uint8) for value in values]
+
+
+@pytest.fixture
+def df() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "id": [7, 8, 9],
+            "area": [100.0, np.nan, np.inf],
+            "species": ["cat", None, "cat"],
+            "is_valid": [True, False, True],
+        },
+        index=[5, 6, 7],
+    )
+
+
+def test_page_contains_the_dataframe(df):
+    """Test that all columns are kept, with None for missing and infinite values."""
+    original = df.copy()
+
+    data = _read_data(view(df, images=_constant_images(10, 20, 30))._page)
+
+    assert data["columns"] == [
+        ["id", [7, 8, 9]],
+        ["area", [100.0, None, None]],
+        ["species", ["cat", None, "cat"]],
+        ["is_valid", ["True", "False", "True"]],
+    ]
+    assert data["names"] == ["row 5", "row 6", "row 7"]
+    assert [data["x"], data["y"], data["color"]] == [None, None, None]
+    pd.testing.assert_frame_equal(df, original)
+
+
+def test_images_from_arrays_and_paths(df, tmp_path):
+    """Test that arrays and files give the same images, in the order of the rows."""
+    arrays = _constant_images(30, 10, 20)
+    paths = [tmp_path / name for name in ["c.png", "a.png", "b.png"]]
+    for path, array in zip(paths, arrays):
+        Image.fromarray(array).save(path)
+
+    from_arrays = _read_data(view(df, images=arrays)._page)
+    from_paths = _read_data(view(df, images=paths)._page)
+    from_strings = _read_data(view(df, images=pd.Series(map(str, paths)))._page)
+
+    assert from_paths["names"] == from_strings["names"] == ["c.png", "a.png", "b.png"]
+    for key in ["thumbnails", "previews"]:
+        assert from_arrays[key] == from_paths[key] == from_strings[key]
+        values = [np.unique(_decode(url)).tolist() for url in from_arrays[key]]
+        assert values == [[30], [10], [20]]
+
+
+def test_size_of_previews(tmp_path):
+    """Test that large images are reduced and rotated like in a browser, and small ones kept."""
+    large = Image.new("RGB", (1000, 500))
+    exif = Image.Exif()
+    exif[0x0112] = 6  # Orientation: rotated by 90 degrees
+    large.save(tmp_path / "large.jpg", exif=exif)
+    small = np.arange(28 * 20, dtype=np.uint16).reshape(20, 28) * 100
+    df = pd.DataFrame({"a": [1, 2]})
+
+    data = _read_data(view(df, images=[tmp_path / "large.jpg", small])._page)
+
+    previews = [_decode(url) for url in data["previews"]]
+    assert [preview.format for preview in previews] == ["JPEG", "PNG"]
+    assert [preview.size for preview in previews] == [(128, 256), (28, 20)]
+    assert [_decode(url).size for url in data["thumbnails"]] == [(64, 64), (64, 64)]
+    assert previews[1].getextrema() == ((0, 255),) * 3  # 16-bit images use the full range
+
+
+def test_selected_columns(df):
+    data = _read_data(
+        view(df, _constant_images(1, 2, 3), x="area", y="id", color="species")._page
+    )
+    assert [data["x"], data["y"], data["color"]] == ["area", "id", "species"]
+
+
+@pytest.mark.parametrize(
+    "selection, message",
+    [
+        ({"x": "Area"}, "`x`: there is no column 'Area'. Available columns: id, area"),
+        ({"y": "species"}, "`y`: the column 'species' has no numbers"),
+        ({"color": "file"}, "`color`: all values of the column 'file' are different"),
+    ],
+)
+def test_wrong_columns(df, selection, message):
+    df["file"] = ["a", "b", "c"]
+    with pytest.raises(ValueError, match=re.escape(message)):
+        view(df, _constant_images(1, 2, 3), **selection)
+
+
+def test_wrong_images(df, tmp_path):
+    with pytest.raises(ValueError, match="3 rows, but there are 2 images"):
+        view(df, images=_constant_images(1, 2))
+    with pytest.raises(TypeError, match="not a single path"):
+        view(df, images=tmp_path)
+    with pytest.raises(FileNotFoundError, match="missing.png"):
+        view(df, images=[tmp_path / "missing.png"] * 3)
+    with pytest.raises(ValueError, match=r"Image 1 .* shape \(5, 8, 8\)"):
+        view(df, images=[np.zeros((8, 8)), np.zeros((5, 8, 8), np.uint8), np.zeros((8, 8))])
+
+
+def test_columns_of_images_are_left_out(df):
+    df["image"] = _constant_images(1, 2, 3)
+    names = [name for name, _ in _read_data(view(df, df["image"])._page)["columns"]]
+    assert names == ["id", "area", "species", "is_valid"]
+
+
+def test_text_cannot_end_the_data(df):
+    """Test that text that looks like HTML does not break the page."""
+    df["species"] = ["</script><script>alert(1)</script>", "<!--", "é"]
+    data = _read_data(view(df, _constant_images(1, 2, 3))._page)
+    assert dict(data["columns"])["species"] == df["species"].tolist()
+
+
+def test_save_and_notebook_output(df, tmp_path):
+    """Test that saving twice works, and that the notebook output contains the same page."""
+    result = view(df, images=_constant_images(1, 2, 3))
+
+    for _ in range(2):
+        path = result.save(tmp_path / "view.html")
+    page = path.read_text(encoding="utf-8")
+
+    assert _read_data(page)["columns"][0] == ["id", [7, 8, 9]]
+    assert '<div id="root"></div>' in page
+    assert result._repr_html_().startswith('<iframe srcdoc="&lt;!DOCTYPE html&gt;')
+    assert "3 images" in repr(result)
+
+
+def test_open_sends_the_page_to_the_browser(df, monkeypatch):
+    """Test that the browser gets the page, also if it requests something else first."""
+    received = []
+
+    def request(url):
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(url.rsplit("/", 1)[0] + "/favicon.ico")
+        received.append(urllib.request.urlopen(url).read().decode("utf-8"))
+
+    threads = []
+
+    def open_browser(url):
+        threads.append(threading.Thread(target=request, args=(url,)))
+        threads[0].start()
+        return True
+
+    monkeypatch.setattr(viewer.webbrowser, "open", open_browser)
+    result = view(df, images=_constant_images(1, 2, 3))
+
+    result.open()
+    threads[0].join()
+
+    assert received == [result._page]
+
+
+@pytest.mark.parametrize("is_opened", [True, False])
+def test_open_without_a_browser(monkeypatch, is_opened):
+    """Test that a script does not wait forever if the page is not requested."""
+    monkeypatch.setattr(viewer.webbrowser, "open", lambda url: is_opened)
+    assert not viewer._open_in_browser("page", timeout=0.1)

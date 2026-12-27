@@ -38,7 +38,7 @@ class Tooltip extends Component {
     const { imageURL, fileName, values } = this.props;
     return (
       <div className="tooltip invisible" id="tooltip" ref={this.tooltip}>
-        <img src={`${imageURL}`} alt="tooltip" />
+        <img src={imageURL ?? undefined} alt="tooltip" />
         <div className="tooltip-info">
           <div className="tooltip-file">{fileName}</div>
           {values.map(({ name, value }) => (

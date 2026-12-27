@@ -19,9 +19,23 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.x"
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "16.13.0"
+# The viewer is a build of the `web` folder that is saved inside the Python package:
+      - name: Build viewer
+        working-directory: web
+        run: |
+          npm ci
+          npm run build:viewer
 # We build the `python` folder with python-m build [python]:
       - name: Build package
+        env:
+          tag: ${{ github.ref_name }}
         run: |
+          # Without this, a rebuilt viewer that differs from the committed one would give a "dev" version
+          export SETUPTOOLS_SCM_PRETEND_VERSION="${tag#v}"
           python -m pip install -U pip build
           python -m build python
       - name: Publish

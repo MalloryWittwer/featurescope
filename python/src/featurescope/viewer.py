@@ -1,0 +1,247 @@
+import base64
+import html
+import io
+import json
+import math
+import secrets
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import List, Optional, Sequence, Tuple, Union
+
+import numpy as np
+import pandas as pd
+from PIL import Image, ImageOps
+from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
+from tqdm import tqdm
+
+from .featurizer import (
+    THUMBNAIL_SIZE,
+    _contains_images,
+    _letterbox_resize,
+    _load_image,
+    _to_display_image,
+)
+
+PREVIEW_SIZE = 256
+NOTEBOOK_HEIGHT = 600
+
+# The web app in a single file, made with `npm run build:viewer` in the web folder
+VIEWER_PATH = Path(__file__).parent / "viewer.html"
+DATA_PLACEHOLDER = "__FEATURESCOPE_DATA__"
+
+
+class Viewer:
+    """A web page with images and their features. Notebooks display it as the output of a cell."""
+
+    def __init__(self, page: str, n_images: int):
+        self._page = page
+        self._n_images = n_images
+
+    def save(self, path: Union[Path, str]) -> Path:
+        """Save the viewer as an HTML file, which works offline. The file contains the images: anyone you send it to can see them."""
+        path = Path(path)
+        path.write_text(self._page, encoding="utf-8")
+        return path
+
+    def open(self) -> None:
+        """Open the viewer in the web browser. To reload the page or open it again later, use `save` instead."""
+        if not _open_in_browser(self._page):
+            print("⚠️ The browser did not open the viewer. Use `.save(...)` instead.")
+
+    def __repr__(self) -> str:
+        return f"<Viewer with {self._n_images} images: use .open() or .save(...)>"
+
+    def _repr_html_(self) -> str:
+        """Display the viewer in Jupyter."""
+        return (
+            f'<iframe srcdoc="{html.escape(self._page)}" '
+            f'style="width: 100%; height: {NOTEBOOK_HEIGHT}px; border: 0"></iframe>'
+        )
+
+    def _display_(self):
+        """Display the viewer in marimo, which limits the size of other outputs."""
+        import marimo
+
+        return marimo.iframe(self._page, height=f"{NOTEBOOK_HEIGHT}px")
+
+
+def _open_in_browser(page: str, timeout: float = 30) -> bool:
+    """Send the page to the web browser once, and return whether the browser received it.
+    Some browsers cannot read temporary files (e.g. those installed with snap), so we use a local server.
+    """
+    url_path = f"/{secrets.token_urlsafe()}"  # So that nobody else can request the page
+    is_sent = False
+
+    class Handler(BaseHTTPRequestHandler):
+        timeout = 1  # Browsers may open connections that they don't use
+
+        def do_GET(self):
+            nonlocal is_sent
+            if self.path != url_path:
+                self.send_error(404)
+                return
+            content = page.encode("utf-8")
+            self.connection.settimeout(timeout)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+            is_sent = True
+
+        def log_message(self, *args):
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.timeout = 1
+        if not webbrowser.open(f"http://127.0.0.1:{server.server_port}{url_path}"):
+            return False
+        deadline = time.monotonic() + timeout
+        while not is_sent and time.monotonic() < deadline:
+            server.handle_request()
+    return is_sent
+
+
+def _encode_image(pil_image: Image.Image, image_format: str) -> str:
+    """Encode an image as a data URL."""
+    output = io.BytesIO()
+    pil_image.save(output, format=image_format, quality=85)
+    encoded = base64.b64encode(output.getvalue()).decode("ascii")
+    return f"data:image/{image_format.lower()};base64,{encoded}"
+
+
+def _make_preview(pil_image: Image.Image) -> Image.Image:
+    """Reduce an image to an RGB image of at most PREVIEW_SIZE pixels in width and height."""
+    # Pillow clips 16-bit, 32-bit and float images to [0, 255], so rescale them first
+    if pil_image.mode.startswith(("I", "F")):
+        pil_image = _to_display_image(np.asarray(pil_image))
+    elif pil_image.mode not in ("L", "RGB"):
+        pil_image = pil_image.convert("RGB")
+    pil_image.thumbnail((PREVIEW_SIZE, PREVIEW_SIZE), Image.Resampling.LANCZOS)
+    # Photos may have to be rotated, as browsers do
+    return ImageOps.exif_transpose(pil_image).convert("RGB")
+
+
+def _encode_images(images: list) -> Tuple[List[str], List[str]]:
+    """Return the encoded thumbnails and previews of images, given as file paths or arrays."""
+    thumbnails = []
+    previews = []
+    for row, image in enumerate(tqdm(images, desc="Reading images")):
+        if isinstance(image, np.ndarray):
+            try:
+                preview = _make_preview(_to_display_image(image))
+            except (TypeError, ValueError) as e:
+                raise ValueError(
+                    f"Image {row} is not a grayscale or RGB image: it has the shape {image.shape} and type {image.dtype}."
+                ) from e
+        else:
+            with _load_image(image) as pil_image:
+                preview = _make_preview(pil_image)
+        # JPEG files are smaller, but artifacts are visible in very small images
+        image_format = "PNG" if max(preview.size) <= THUMBNAIL_SIZE else "JPEG"
+        thumbnails.append(_encode_image(_letterbox_resize(preview), image_format))
+        previews.append(_encode_image(preview, image_format))
+    return thumbnails, previews
+
+
+def _to_json_values(column: pd.Series) -> list:
+    """Convert a column to numbers or text. Missing and infinite values become None."""
+    column = column.infer_objects()
+    if not is_numeric_dtype(column) or is_bool_dtype(column):
+        return [
+            None if is_missing else str(value)
+            for value, is_missing in zip(column, column.isna())
+        ]
+    convert = int if is_integer_dtype(column) else float
+    return [
+        convert(value) if not is_missing and math.isfinite(value) else None
+        for value, is_missing in zip(column, column.isna())
+    ]
+
+
+def _check_selection(columns: dict, x, y, color) -> None:
+    """Check that the columns to display exist and can be used."""
+    for argument, name in {"x": x, "y": y, "color": color}.items():
+        if name is None:
+            continue
+        if str(name) not in columns:
+            raise ValueError(
+                f"`{argument}`: there is no column {name!r}. Available columns: {', '.join(columns)}."
+            )
+        values = [value for value in columns[str(name)] if value is not None]
+        is_text = any(isinstance(value, str) for value in values)
+        if argument != "color" and (is_text or not values):
+            raise ValueError(f"`{argument}`: the column {name!r} has no numbers to plot.")
+        if argument == "color" and (
+            not values or (is_text and len(set(values)) == len(values))
+        ):
+            raise ValueError(
+                f"`color`: all values of the column {name!r} are different or missing, so there are no groups to color."
+            )
+
+
+def view(
+    df: pd.DataFrame,
+    images: Sequence[Union[Path, str, np.ndarray]],
+    *,
+    x: Optional[str] = None,
+    y: Optional[str] = None,
+    color: Optional[str] = None,
+) -> Viewer:
+    """
+    View images arranged by their features. Each row of the DataFrame is one image.
+
+    In a notebook, the viewer is displayed as the output of the cell. In a script, use `view(...).open()` to open it in the web browser. Use `view(...).save("file.html")` to save it as a file, which contains the images.
+
+    Example
+    =======
+
+    df = pd.DataFrame({"area": [100, 200, 900], "mean": [5.1, 7.3, 6.2]})
+    featurescope.view(df, images=["a.png", "b.png", "c.png"])
+
+    Parameters
+    ==========
+    - df: A Pandas DataFrame of features. It is not modified.
+    - images: The images, in the same order as the rows of `df`: a list of file paths (readable by Pillow's Image.open function) or NumPy arrays.
+    - x, y: The numeric columns to display first. By default, the first two are used.
+    - color: The column used to color the images.
+
+    Returns
+    ==========
+    - A Viewer.
+    """
+    if isinstance(images, (str, Path)):
+        raise TypeError(
+            "`images` must be a list with one image per row, not a single path. For a folder, use for example `sorted(Path(folder).glob('*.png'))`."
+        )
+    images = list(images)
+    if len(images) != len(df):
+        raise ValueError(
+            f"`df` has {len(df)} rows, but there are {len(images)} images. Each row must have one image."
+        )
+
+    kept = [(str(name), col) for name, col in df.items() if not _contains_images(col)]
+    columns = {name: _to_json_values(column) for name, column in kept}
+    if len(columns) != len(kept):
+        raise ValueError("The columns of `df` must have different names.")
+    _check_selection(columns, x, y, color)
+
+    thumbnails, previews = _encode_images(images)
+    data = {
+        "columns": list(columns.items()),
+        "names": [
+            f"row {index}" if isinstance(image, np.ndarray) else Path(image).name
+            for index, image in zip(df.index, images)
+        ],
+        "thumbnails": thumbnails,
+        "previews": previews,
+        "x": None if x is None else str(x),
+        "y": None if y is None else str(y),
+        "color": None if color is None else str(color),
+    }
+    # "<" could end the script element that contains the data
+    data_json = json.dumps(data).replace("<", "\\u003c")
+    page = VIEWER_PATH.read_text(encoding="utf-8").replace(DATA_PLACEHOLDER, data_json)
+    return Viewer(page, n_images=len(images))

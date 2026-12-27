@@ -11,3 +11,4 @@ from .featurizer import (
     apply_to_images,
     apply_to_label_image,
 )
+from .viewer import view

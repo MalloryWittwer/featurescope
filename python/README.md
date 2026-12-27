@@ -32,6 +32,39 @@ cd featurescope
 pip install -e python
 ```
 
+The viewer in the Python package is a build of the `web` folder. After changing the web application, update it with `npm run build:viewer` in that folder.
+
+## Quick start
+
+If your images and a dataframe of features are already in Python, `featurescope.view()` opens the viewer directly. Each row of the dataframe is one image.
+
+```python
+from pathlib import Path
+
+import pandas as pd
+from PIL import Image
+import featurescope
+
+files = sorted(Path("images").glob("*.png"))  # A list of image files (or NumPy arrays)
+
+# One row per image, in the same order as the files
+df = pd.DataFrame({
+    "width": [Image.open(file).width for file in files],
+    "file_size": [file.stat().st_size for file in files],
+})
+
+viewer = featurescope.view(df, images=files)
+
+viewer                       # In a notebook (Jupyter, marimo): displays the viewer
+viewer.open()                # In a script: opens the viewer in your web browser
+viewer.save("viewer.html")   # Saves the viewer as a file that works offline
+```
+
+Use `x`, `y` and `color` to choose the columns to display first, for example `featurescope.view(df, images=files, x="width", y="file_size")`.
+
+> [!NOTE]
+> The viewer contains small copies of your images (up to 256 pixels wide or high). If you share the saved file, or a notebook that displays the viewer, you also share these images. They take up space in the notebook too: about 45 MB for 3,000 photos.
+
 ## Usage
 
 To open your images in the [*Featurescope* viewer](https://mallorywittwer.github.io/featurescope/), you need to have formatted your dataset in a way that the viewer can understand. This involves saving the images in a local folder with the corresponding features in a file named `features.csv`.

@@ -4,6 +4,7 @@ import Dropdown from "./components/Dropdown";
 import DropArea from "./components/DropArea";
 import Legend from "./components/Legend";
 import { makeColoring } from "./colors";
+import { makeDataSet } from "./dataset";
 import { makeScale, makeTicks } from "./scale";
 
 // Keep the selected features that the new dataset has, and fill in the others
@@ -18,10 +19,10 @@ const selectFeatures = (selected, featureOptions) => {
 
 const getMissingPlotMessage = (featureOptions) => {
   if (featureOptions.length === 0) {
-    return "No numeric feature found in the CSV file. Two are needed for a plot.";
+    return "No numeric feature found. Two are needed for a plot.";
   }
   if (featureOptions.length === 1) {
-    return `Only one numeric feature found in the CSV file (${featureOptions[0].label}). Two are needed for a plot.`;
+    return `Only one numeric feature found (${featureOptions[0].label}). Two are needed for a plot.`;
   }
   return "Select a feature for X and Y to see the plot.";
 };
@@ -50,19 +51,20 @@ class App extends Component {
       nHidden: 0,
       ticksX: [],
       ticksY: [],
-      imageFileMap: null,
+      images: null,
       xyClick01: [],
     };
   }
 
-  onDropAreaTriggered = (imageFileMap, originalDataSet, featureOptions, colorOptions) => {
+  loadDataSet = (images, columns) => {
+    const { originalDataSet, featureOptions, colorOptions } = makeDataSet(columns);
     this.setState((prev) => {
       const [featureX, featureY] = selectFeatures([prev.featureX, prev.featureY], featureOptions);
       const colorColumn = colorOptions.some((option) => option.value === prev.colorColumn)
         ? prev.colorColumn
         : NO_COLOR;
       return {
-        imageFileMap,
+        images,
         originalDataSet,
         featureOptions,
         featureX,
@@ -113,6 +115,7 @@ class App extends Component {
 
   updateDataDisplay = () => {
     const {
+      images,
       originalDataSet,
       featureX,
       featureY,
@@ -145,10 +148,14 @@ class App extends Component {
         scaleX.toPosition(originalXPos[idx]),
         scaleY.toPosition(originalYPos[idx])
       );
-      const id = Array.isArray(originalDataSet.id) ? originalDataSet.id[idx] : originalDataSet.id;
-      const thumbnail = Array.isArray(originalDataSet.thumbnail) ? originalDataSet.thumbnail[idx] : originalDataSet.thumbnail;
       const color = coloring?.getColor(originalDataSet[colorColumn][idx]);
-      displayDataSet.push({ id, x: displayXPos, y: displayYPos, thumbnail, color });
+      displayDataSet.push({
+        id: idx,
+        x: displayXPos,
+        y: displayYPos,
+        thumbnail: images.thumbnails[idx],
+        color,
+      });
     }
 
     this.setState({
@@ -209,6 +216,7 @@ class App extends Component {
   };
 
   onMouseWheel = (e) => {
+    e.preventDefault(); // In a notebook, zoom without scrolling the page
     const zoom = Math.max(300, this.state.zoom + e.deltaY);
     const zoomRel = zoom / 300;
     const pointSize = Number.parseInt(0.06 * zoom, 10);
@@ -258,7 +266,7 @@ class App extends Component {
 
     document
       .getElementById("canvas")
-      .addEventListener("wheel", this.onMouseWheel, { passive: true });
+      .addEventListener("wheel", this.onMouseWheel, { passive: false });
 
     document
       .getElementById("canvas")
@@ -276,6 +284,17 @@ class App extends Component {
   componentDidMount = () => {
     this.onCanvasResize();
     this.setupEventListeners();
+
+    const { embeddedData } = this.props;
+    if (embeddedData) {
+      const { images, columns, selection } = embeddedData;
+      this.setState({
+        featureX: selection.x,
+        featureY: selection.y,
+        colorColumn: selection.color ?? NO_COLOR,
+      });
+      this.loadDataSet(images, columns);
+    }
   };
 
   render = () => {
@@ -284,7 +303,7 @@ class App extends Component {
       displayDataSet,
       originalDataSet,
       featureOptions,
-      imageFileMap,
+      images,
       featureX,
       featureY,
       nHidden,
@@ -301,7 +320,7 @@ class App extends Component {
           pointSize={pointSize}
           displayDataSet={displayDataSet}
           originalDataSet={originalDataSet}
-          imageFileMap={imageFileMap}
+          images={images}
           featureX={featureX}
           featureY={featureY}
           colorColumn={colorColumn}
@@ -312,9 +331,11 @@ class App extends Component {
         />
         <div className="side-pannel">
           <div className="dropdown-wrapper">
-            <DropArea
-              actionFnct={this.onDropAreaTriggered}
-            />
+            {!this.props.embeddedData && (
+              <DropArea
+                actionFnct={this.loadDataSet}
+              />
+            )}
             <Dropdown
               label={"Feature 1 (X)"}
               options={featureOptions}
