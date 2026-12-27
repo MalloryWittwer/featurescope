@@ -41,6 +41,10 @@ const zoomBy = (factor, clientX, clientY) => {
   fireEvent.wheel(queryAll("#canvas")[0], { deltaY, clientX, clientY });
 };
 
+// jsdom has no PointerEvent, and other events would lose the position
+const firePointer = (element, type, clientX, clientY) =>
+  fireEvent(element, new MouseEvent(type, { bubbles: true, clientX, clientY }));
+
 // Left edge, top edge and size of the images, in pixels
 const layout = () =>
   queryAll(".point").map(({ style }) => [style.left, style.top, style.width].map(parseFloat));
@@ -134,6 +138,24 @@ test("the slider changes the size of the images, and zooming out returns to the 
 
   zoomBy(1 / 8, 700, 500); // Further than needed, and from another place
   expect(layout()).toEqual(fullPlot);
+});
+
+test("dragging moves the plot until the button is released, also outside the canvas", () => {
+  render(<App embeddedData={makeData({ area: [0, 5, 10], mean: [0, 5, 10] })} />);
+  const canvas = queryAll("#canvas")[0];
+  zoomBy(4, 400, 300);
+  const [left, top] = layout()[1];
+
+  firePointer(canvas, "pointerdown", 400, 300);
+  firePointer(canvas, "pointermove", 450, 330);
+  const dragged = layout();
+  // Positions are rounded down to whole pixels
+  expect(Math.abs(dragged[1][0] - (left + 50))).toBeLessThanOrEqual(1);
+  expect(Math.abs(dragged[1][1] - (top + 30))).toBeLessThanOrEqual(1);
+
+  firePointer(document.body, "pointerup", 900, 300);
+  firePointer(canvas, "pointermove", 350, 300);
+  expect(layout()).toEqual(dragged);
 });
 
 test("the first two features are plotted, but not the labels", () => {

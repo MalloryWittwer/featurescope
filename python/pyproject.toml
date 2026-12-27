@@ -47,3 +47,8 @@ relative_to = "pyproject.toml"
 version_file = "src/featurescope/_version.py"
 version_scheme = "guess-next-dev"
 local_scheme = "no-local-version"
+
+[dependency-groups]
+dev = [
+    "pytest",
+]

@@ -105,6 +105,13 @@ npm ci                # Installs the dependencies
 npm run build:viewer  # Updates the viewer in the Python package
 ```
 
+To run the tests, use these commands in the root folder:
+
+```sh
+npm test --prefix web             # Tests the web application (after `npm ci`)
+uv run --directory python pytest  # Tests the Python package
+```
+
 ## License
 
 This software is distributed under the terms of the [BSD-3](http://opensource.org/licenses/BSD-3-Clause) license.

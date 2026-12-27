@@ -257,6 +257,8 @@ class App extends Component {
     document.getElementById("canvas").style.cursor = "grabbing";
     const xyClickNew01 = this.displayToOrigin(e.clientX, e.clientY);
     this.setState({ moving: true, xyClick01: xyClickNew01 });
+    // The button may be released outside the canvas
+    window.addEventListener("pointerup", this.onPointerUp, { once: true });
   };
 
   onPointerUp = (e) => {
@@ -287,10 +289,6 @@ class App extends Component {
     document
       .getElementById("canvas")
       .addEventListener("pointermove", this.onPanView);
-
-    document
-      .getElementById("canvas")
-      .addEventListener("pointerup", this.onPointerUp);
   };
 
   componentDidMount = () => {
