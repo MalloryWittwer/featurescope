@@ -2,7 +2,7 @@
 
 [![DOI](https://zenodo.org/badge/465379841.svg)](https://doi.org/10.5281/zenodo.18154793)
 
-https://github.com/user-attachments/assets/d14add7f-7124-4bd7-b960-313e480738c3
+https://github.com/user-attachments/assets/0ef54f8d-98fb-4a15-abdc-2d62902fecd1
 > 👆🏼 Jellyfish dataset from [Kaggle](https://www.kaggle.com/datasets/anshtanwar/jellyfish-types); features extracted with [DinoV2](https://github.com/facebookresearch/dinov2) and projected using PCA.
 
 The **Featurescope** is a viewer that helps you understand how numerical features are distributed in a dataset of images, or among the objects of a segmented image.
