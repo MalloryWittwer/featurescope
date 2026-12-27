@@ -37,7 +37,9 @@ const selectFeature = (dropdownIndex, name) => {
 };
 
 const selectedFeatures = () =>
-  queryAll(".range-container").map((dropdown) => dropdown.textContent.replace(/^.*\([XY]\)/, ""));
+  queryAll(".range-container")
+    .slice(0, 2) // X and Y
+    .map((dropdown) => dropdown.textContent.replace(/^.*\([XY]\)/, ""));
 
 const hoverPoint = (index) => fireEvent.mouseEnter(queryAll(".point")[index]);
 
@@ -210,4 +212,42 @@ test("the preview shows the thumbnail of an image without a file", async () => {
   expect(screen.getByAltText("tooltip")).toHaveAttribute("src", "data:image/png;base64,AAAA");
   expect(screen.getByText("001.png")).toBeInTheDocument();
   expect(warn).toHaveBeenCalled();
+});
+
+test("images are colored by the selected column", async () => {
+  const csv = [
+    ",file,area,mean,species,id,thumbnail,image_file",
+    "0,a.png,100,5,cat,0,AAAA,000.png",
+    "1,b.png,200,6,dog,1,AAAA,001.png",
+    "2,c.png,900,7,cat,2,AAAA,002.png",
+    "3,d.png,900,8,,3,AAAA,003.png",
+  ].join("\n");
+  const images = [0, 1, 2, 3].map((i) => new File(["x"], `00${i}.png`, { type: "image/png" }));
+  const outlines = () => queryAll(".point").map((point) => point.style.outline);
+  const legend = () => queryAll(".legend-group").map((group) => group.textContent);
+  render(<App />);
+  await loadFolder([...images, new File([csv], "features.csv", { type: "text/csv" })]);
+
+  expect(outlines()).toEqual(["", "", "", ""]);
+  expect(queryAll(".legend")).toHaveLength(0);
+  expect(openDropdown(2).map((option) => option.textContent)).toEqual([
+    "None",
+    "area",
+    "mean",
+    "species",
+  ]);
+
+  selectFeature(2, "species");
+  const [cat, dog, cat2, missing] = outlines();
+  expect(cat).toBe("3px solid #0072b2");
+  expect(cat2).toBe(cat);
+  expect(new Set([cat, dog, missing]).size).toBe(3);
+  expect(legend()).toEqual(["cat", "dog", "No value"]);
+  hoverPoint(1);
+  expect(queryAll(".tooltip-value").map((line) => line.textContent)).toContain("speciesdog");
+
+  // A folder without this column is shown without colors
+  await loadFolder(makeFolder(5, { prefix: "b" }));
+  expect(outlines()).toEqual(["", "", "", "", ""]);
+  expect(queryAll(".legend")).toHaveLength(0);
 });

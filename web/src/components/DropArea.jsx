@@ -1,6 +1,7 @@
 import "./droparea.css"
 import { Component } from "react";
 import Papa from "papaparse";
+import { canColorBy } from "../colors";
 import { toNumbers } from "../scale";
 
 // The column without a name is the index of the dataframe
@@ -99,6 +100,7 @@ class DropArea extends Component {
                 // If headers are missing / weird, results.meta.fields can help debug
                 const originalDataSet = this.rowsToColumnObject(rows);
                 const featureOptions = this.buildFeatureOptions(originalDataSet);
+                const colorOptions = this.buildColorOptions(originalDataSet);
 
                 this.setState({
                     folderName: inferredFolderName,
@@ -110,7 +112,7 @@ class DropArea extends Component {
                     // featureOptions,
                     // imageFileMap,
 
-                }, this.props.actionFnct(imageFileMap, originalDataSet, featureOptions));
+                }, this.props.actionFnct(imageFileMap, originalDataSet, featureOptions, colorOptions));
             },
             error: (err) => {
                 console.error("CSV parse error:", err);
@@ -135,6 +137,13 @@ class DropArea extends Component {
         return Object.keys(originalDataSet)
             .filter((key) => !NON_FEATURE_KEYS.includes(key))
             .filter((key) => toNumbers(originalDataSet[key]) !== null)
+            .map((key) => ({ value: key, label: key }));
+    };
+
+    buildColorOptions = (originalDataSet) => {
+        return Object.keys(originalDataSet)
+            .filter((key) => !NON_FEATURE_KEYS.includes(key))
+            .filter((key) => canColorBy(originalDataSet[key]))
             .map((key) => ({ value: key, label: key }));
     };
 

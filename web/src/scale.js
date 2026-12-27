@@ -28,6 +28,8 @@ export const makeScale = (values) => {
   }
   const range = max - min || 1; // to avoid division by zero
   return {
+    min,
+    max,
     toPosition: (value) => ((value - min) / range) * (1 - 2 * MARGIN) + MARGIN,
     toValue: (position) => ((position - MARGIN) / (1 - 2 * MARGIN)) * range + min,
   };

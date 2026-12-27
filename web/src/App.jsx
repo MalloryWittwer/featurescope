@@ -2,6 +2,8 @@ import { Component } from "react";
 import Canvas from "./components/Canvas";
 import Dropdown from "./components/Dropdown";
 import DropArea from "./components/DropArea";
+import Legend from "./components/Legend";
+import { makeColoring } from "./colors";
 import { makeScale, makeTicks } from "./scale";
 
 // Keep the selected features that the new dataset has, and fill in the others
@@ -24,6 +26,8 @@ const getMissingPlotMessage = (featureOptions) => {
   return "Select a feature for X and Y to see the plot.";
 };
 
+const NO_COLOR = "";
+
 class App extends Component {
   constructor(props) {
     super(props);
@@ -38,6 +42,9 @@ class App extends Component {
       featureX: null,
       featureY: null,
       featureOptions: [],
+      colorColumn: NO_COLOR,
+      colorOptions: [],
+      coloring: null,
       originalDataSet: null,
       displayDataSet: null,
       nHidden: 0,
@@ -48,15 +55,21 @@ class App extends Component {
     };
   }
 
-  onDropAreaTriggered = (imageFileMap, originalDataSet, featureOptions) => {
+  onDropAreaTriggered = (imageFileMap, originalDataSet, featureOptions, colorOptions) => {
     this.setState((prev) => {
       const [featureX, featureY] = selectFeatures([prev.featureX, prev.featureY], featureOptions);
+      const colorColumn = colorOptions.some((option) => option.value === prev.colorColumn)
+        ? prev.colorColumn
+        : NO_COLOR;
       return {
         imageFileMap,
         originalDataSet,
         featureOptions,
         featureX,
         featureY,
+        colorOptions,
+        colorColumn,
+        coloring: colorColumn ? makeColoring(originalDataSet[colorColumn]) : null,
         displayDataSet: null,
       };
     }, this.updateDataDisplay);
@@ -68,6 +81,16 @@ class App extends Component {
 
   setFeatureY = (featureY) => {
     this.setState({ featureY }, this.updateDataDisplay);
+  };
+
+  setColorColumn = (colorColumn) => {
+    this.setState(
+      ({ originalDataSet }) => ({
+        colorColumn,
+        coloring: colorColumn ? makeColoring(originalDataSet[colorColumn]) : null,
+      }),
+      this.updateDataDisplay
+    );
   };
 
   originToDisplay = (originalPosX, originalPosY) => {
@@ -93,6 +116,8 @@ class App extends Component {
       originalDataSet,
       featureX,
       featureY,
+      colorColumn,
+      coloring,
     } = this.state;
 
     if (!originalDataSet || !featureX || !featureY) {
@@ -122,7 +147,8 @@ class App extends Component {
       );
       const id = Array.isArray(originalDataSet.id) ? originalDataSet.id[idx] : originalDataSet.id;
       const thumbnail = Array.isArray(originalDataSet.thumbnail) ? originalDataSet.thumbnail[idx] : originalDataSet.thumbnail;
-      displayDataSet.push({ id, x: displayXPos, y: displayYPos, thumbnail });
+      const color = coloring?.getColor(originalDataSet[colorColumn][idx]);
+      displayDataSet.push({ id, x: displayXPos, y: displayYPos, thumbnail, color });
     }
 
     this.setState({
@@ -264,6 +290,9 @@ class App extends Component {
       nHidden,
       ticksX,
       ticksY,
+      colorColumn,
+      colorOptions,
+      coloring,
     } = this.state;
 
     return (
@@ -275,6 +304,7 @@ class App extends Component {
           imageFileMap={imageFileMap}
           featureX={featureX}
           featureY={featureY}
+          colorColumn={colorColumn}
           nHidden={nHidden}
           ticksX={ticksX}
           ticksY={ticksY}
@@ -297,6 +327,13 @@ class App extends Component {
               value={featureY}
               actionFnct={this.setFeatureY}
             />
+            <Dropdown
+              label={"Color"}
+              options={[{ value: NO_COLOR, label: "None" }, ...colorOptions]}
+              value={colorColumn}
+              actionFnct={this.setColorColumn}
+            />
+            {coloring && <Legend coloring={coloring} />}
           </div>
         </div>
       </div>

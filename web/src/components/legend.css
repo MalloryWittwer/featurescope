@@ -1,0 +1,44 @@
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  width: 300px;
+  margin: 0 10px 20px;
+  color: aliceblue;
+  font-size: 0.85rem;
+}
+
+.legend-scale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.legend-bar {
+  flex-grow: 1;
+  height: 12px;
+}
+
+.legend-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 140px;
+}
+
+.legend-group span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Same look as an image with its border in the plot */
+.legend-swatch {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border: 3px solid;
+  background-color: aliceblue;
+  outline: 1px solid aliceblue;
+}

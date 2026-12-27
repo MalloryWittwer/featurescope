@@ -8,7 +8,7 @@ https://github.com/user-attachments/assets/d14add7f-7124-4bd7-b960-313e480738c3
 The **Featurescope** is a browser-based viewer that helps you understand how numerical features are distributed in a dataset of images.
 
 - Upload images and features to your web browser (they remain local).
-- Choose which features to plot in X and Y.
+- Choose which features to plot in X and Y, and a column to color by.
 - Explore the data by zooming in an out of the canvas.
 
 Image features can be measurements, embedding values, or other numerical outputs from image analysis.

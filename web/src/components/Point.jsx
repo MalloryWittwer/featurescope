@@ -22,7 +22,7 @@ class Point extends Component {
   };
 
   render = () => {
-    const { yPos, xPos, size, thumbnail } = this.props;
+    const { yPos, xPos, size, thumbnail, color } = this.props;
     const imageUrl = `data:image/png;base64,${thumbnail}`;
     return (
       <div
@@ -36,6 +36,7 @@ class Point extends Component {
           height: `${size}px`,
           fontSize: `${0.5 * size}px`,
           backgroundImage: `url(${imageUrl})`,
+          outline: color && `3px solid ${color}`, // Around the image, not over it
         }}
       ></div>
     );

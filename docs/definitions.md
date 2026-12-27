@@ -63,7 +63,7 @@ labelled = label(binary)
 > A Pandas DataFrame with columns representing features.
 
 - The rows represent images or object instances on which the features are computed.
-- Numeric features can be plotted. Other columns, such as text, are saved in `features.csv` but cannot be plotted, and columns of images are left out.
+- Numeric features can be plotted. Text columns, such as a class, can be used to color the images. Columns of images are left out.
 - `features.csv` contains your original values. Images without a value for a plotted feature are hidden.
 - You can include columns to identify image files, object labels, or similar.
 

@@ -87,12 +87,12 @@ class Canvas extends Component {
 
   // File name and original values of the hovered image
   getToolTipInfo = () => {
-    const { originalDataSet, featureX, featureY } = this.props;
+    const { originalDataSet, featureX, featureY, colorColumn } = this.props;
     const rowIdx = this.getRowIndexById(this.state.hoveredId);
     if (rowIdx < 0) return { fileName: null, values: [] };
 
-    const names = ["label", featureX, featureY].filter(
-      (name, i, all) => originalDataSet[name] && all.indexOf(name) === i
+    const names = ["label", featureX, featureY, colorColumn].filter(
+      (name, i, all) => name && originalDataSet[name] && all.indexOf(name) === i
     );
     return {
       fileName: String(originalDataSet.image_file?.[rowIdx]).split(/[\\/]/).pop(),
@@ -113,7 +113,7 @@ class Canvas extends Component {
         >
           <div className="no-overflow">
             {displayDataSet.map((pointData) => {
-              const { id, x, y, thumbnail } = pointData;
+              const { id, x, y, thumbnail, color } = pointData;
               return (
                 <Point
                   actionFnct={this.setToolTipImageFromLocalFiles}
@@ -123,6 +123,7 @@ class Canvas extends Component {
                   size={pointSize}
                   id={id}
                   thumbnail={thumbnail}
+                  color={color}
                 />
               );
             })}

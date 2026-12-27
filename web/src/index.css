@@ -28,12 +28,15 @@ html {
   justify-content: space-around;
   align-items: center;
   height: 100vh;
+  min-width: min-content;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .dropdown-wrapper {
   display: flex;
   flex-direction: column;
-  margin: 10px 25px;
+  margin: auto 25px;
   width: 90%;
 }
 
@@ -140,6 +143,7 @@ h3 {
 
   .side-pannel {
     height: 40vh;
+    min-width: 0;
   }
 
   .dropdown-wrapper {
