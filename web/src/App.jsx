@@ -1,10 +1,12 @@
 import { Component } from "react";
 import Canvas from "./components/Canvas";
 import Dropdown from "./components/Dropdown";
+import ImageSizeSlider from "./components/ImageSizeSlider";
 import Legend from "./components/Legend";
 import { makeColoring } from "./colors";
 import { makeDataSet } from "./dataset";
 import { makeScale, makeTicks } from "./scale";
+import { changeZoom, DEFAULT_IMAGE_SIZE, getPointSize } from "./zoom";
 
 // Keep the requested features, and fill in the others with the first features of
 // the dataset, so that a plot is visible right after loading.
@@ -34,9 +36,8 @@ class App extends Component {
   constructor(props) {
     super(props);
     this.state = {
-      zoom: 300,
       zoomRel: 1.0,
-      pointSize: 18,
+      imageSize: DEFAULT_IMAGE_SIZE, // In pixels, before zooming in
       canvasSizeX: null,
       canvasSizeY: null,
       originX: 0,
@@ -215,10 +216,23 @@ class App extends Component {
 
   onMouseWheel = (e) => {
     e.preventDefault(); // In a notebook, zoom without scrolling the page
-    const zoom = Math.max(300, this.state.zoom + e.deltaY);
-    const zoomRel = zoom / 300;
-    const pointSize = Number.parseInt(0.06 * zoom, 10);
-    this.setState({ zoom, zoomRel, pointSize }, this.resetDisplayBounds);
+    const { originX, originY } = this.state;
+    const { left, top } = e.currentTarget.getBoundingClientRect();
+    const pointer = [e.clientX - left, e.clientY - top];
+    const [oldX, oldY] = this.displayToOrigin(...pointer);
+
+    this.setState({ zoomRel: changeZoom(this.state.zoomRel, e.deltaY) }, () => {
+      // Move the plot so that the same place stays under the pointer
+      const [newX, newY] = this.displayToOrigin(...pointer);
+      this.setState(
+        { originX: originX + newX - oldX, originY: originY + newY - oldY },
+        this.resetDisplayBounds
+      );
+    });
+  };
+
+  setImageSize = (imageSize) => {
+    this.setState({ imageSize });
   };
 
   onPanView = (e) => {
@@ -289,7 +303,8 @@ class App extends Component {
 
   render = () => {
     const {
-      pointSize,
+      zoomRel,
+      imageSize,
       displayDataSet,
       originalDataSet,
       featureOptions,
@@ -307,7 +322,7 @@ class App extends Component {
     return (
       <div className="App">
         <Canvas
-          pointSize={pointSize}
+          pointSize={getPointSize(imageSize, zoomRel)}
           displayDataSet={displayDataSet}
           originalDataSet={originalDataSet}
           images={images}
@@ -340,6 +355,7 @@ class App extends Component {
               actionFnct={this.setColorColumn}
             />
             {coloring && <Legend coloring={coloring} />}
+            <ImageSizeSlider imageSize={imageSize} setImageSize={this.setImageSize} />
           </div>
         </div>
       </div>

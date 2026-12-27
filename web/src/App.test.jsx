@@ -35,13 +35,23 @@ const selectedFeatures = () =>
     .slice(0, 2) // X and Y
     .map((dropdown) => dropdown.textContent.replace(/^.*\([XY]\)/, ""));
 
+// Zoom with the mouse wheel, pointing at a position on the canvas
+const zoomBy = (factor, clientX, clientY) => {
+  const deltaY = (100 * Math.log(factor)) / Math.log(1.2);
+  fireEvent.wheel(queryAll("#canvas")[0], { deltaY, clientX, clientY });
+};
+
+// Left edge, top edge and size of the images, in pixels
+const layout = () =>
+  queryAll(".point").map(({ style }) => [style.left, style.top, style.width].map(parseFloat));
+
 const hoverPoint = (index) => fireEvent.mouseEnter(queryAll(".point")[index]);
 
 beforeEach(() => {
   // jsdom has no layout
   jest
     .spyOn(Element.prototype, "getBoundingClientRect")
-    .mockReturnValue({ width: 800, height: 600 });
+    .mockReturnValue({ left: 0, top: 0, width: 800, height: 600 });
 });
 
 afterEach(() => {
@@ -77,9 +87,53 @@ test("the plot shows real values and hides images without a value", () => {
   expect(queryAll(".tick-horizontal").map((t) => t.textContent)).toContain("400");
   expect(screen.getByText("400").style.left).toBe("320px"); // At 40%, by the same rule
 
-  // At 2x zoom, positions are twice as far from the center (400 pixels)
-  fireEvent.wheel(queryAll("#canvas")[0], { deltaY: 300 });
-  expect(screen.getByText("400").style.left).toBe("240px");
+  // At 2x zoom, positions are twice as far from the pointer, here at the center (400 pixels)
+  zoomBy(2, 400, 300);
+  expect(parseFloat(screen.getByText("400").style.left)).toBeCloseTo(240);
+});
+
+test("zooming in separates images, and keeps the one under the pointer in place", () => {
+  const columns = { area: [0, 500, 510, 1000], mean: [0, 5, 5, 10] };
+  render(<App embeddedData={makeData(columns)} />);
+
+  // The second image is at the center (400, 300), and the third is 6 pixels to the right
+  const [, second, third] = layout();
+  expect(second).toEqual([391, 291, 18]);
+  expect(third).toEqual([397, 291, 18]);
+
+  zoomBy(16, 400, 300);
+
+  const [, zoomedSecond, zoomedThird] = layout();
+  expect(zoomedSecond).toEqual([400 - 36, 300 - 36, 72]);
+  expect(zoomedThird[0]).toBeGreaterThan(400 + 36);
+});
+
+test("zooming aims at the pointer, also away from the center", () => {
+  render(<App embeddedData={makeData({ area: [0, 5, 10], mean: [0, 5, 10] })} />);
+  // The first image is at 10% from the left and from the bottom
+  expect(layout()[0]).toEqual([80 - 9, 540 - 9, 18]);
+
+  zoomBy(4, 80, 540);
+
+  // Positions are rounded down to whole pixels
+  const [left, top, size] = layout()[0];
+  expect(size).toBe(36);
+  expect(Math.abs(left - (80 - 18))).toBeLessThanOrEqual(1);
+  expect(Math.abs(top - (540 - 18))).toBeLessThanOrEqual(1);
+});
+
+test("the slider changes the size of the images, and zooming out returns to the full plot", () => {
+  render(<App embeddedData={makeData({ area: [0, 5, 10], mean: [0, 5, 10] })} />);
+  fireEvent.change(screen.getByLabelText("Image size"), { target: { value: "30" } });
+  const fullPlot = layout();
+  expect(fullPlot[0]).toEqual([80 - 15, 540 - 15, 30]);
+
+  zoomBy(4, 100, 100);
+  expect(layout()[0][2]).toBe(60);
+  expect(layout()).not.toEqual(fullPlot);
+
+  zoomBy(1 / 8, 700, 500); // Further than needed, and from another place
+  expect(layout()).toEqual(fullPlot);
 });
 
 test("the first two features are plotted, but not the labels", () => {

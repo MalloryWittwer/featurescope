@@ -2,42 +2,53 @@ import "./dropdown.css";
 import React, { Component } from "react";
 import Select from "react-select";
 
+const TEXT = "aliceblue";
+const BACKGROUND = "#1e2127";
+const BORDER = "#5c6470";
+const HIGHLIGHT = "#434c56";
+
 const customStyles = {
-  option: (provided, state) => ({
+  control: (provided, state) => ({
     ...provided,
-    borderBottom: "1px solid aliceblue",
-    color: "aliceblue",
-    background: state.isFocused ? "#434C56" : "none",
+    minHeight: 34,
+    background: BACKGROUND,
+    borderColor: state.isFocused ? TEXT : BORDER,
+    boxShadow: "none",
+    cursor: "pointer",
+    "&:hover": { borderColor: TEXT },
   }),
-
-  indicatorsContainer: (provided) => ({
+  singleValue: (provided) => ({ ...provided, color: TEXT }),
+  input: (provided) => ({ ...provided, color: TEXT }),
+  indicatorSeparator: () => ({ display: "none" }),
+  dropdownIndicator: (provided) => ({
     ...provided,
-    background: "aliceblue",
+    padding: 6,
+    color: TEXT,
+    "&:hover": { color: TEXT },
   }),
-
-  valueContainer: (provided) => ({
-    ...provided,
-    background: "#16181b",
-    border: "1px solid #aaaaaa",
-  }),
-
-  indicatorSeparator: (provided) => ({
-    ...provided,
-    background: "#999999",
-  }),
-
-  singleValue: (provided) => ({
-    ...provided,
-    color: "aliceblue",
-  }),
-
   menu: (provided) => ({
     ...provided,
-    background: "black",
-    width: 200,
+    // As wide as the longest name, growing to the left
+    right: 0,
+    width: "max-content",
+    minWidth: "100%",
+    maxWidth: 320,
+    marginTop: 4,
+    background: BACKGROUND,
+    border: `1px solid ${BORDER}`,
+    boxShadow: "none",
   }),
-
-  menuPortal: base => ({ ...base, zIndex: 9999 }),
+  option: (provided, state) => ({
+    ...provided,
+    padding: "6px 10px",
+    color: TEXT,
+    background: state.isFocused ? HIGHLIGHT : "none",
+    fontWeight: state.isSelected ? 600 : 400,
+    cursor: "pointer",
+    overflowWrap: "anywhere",
+    "&:active": { background: HIGHLIGHT },
+  }),
+  menuPortal: (provided) => ({ ...provided, zIndex: 9999 }),
 };
 
 class Dropdown extends Component {
