@@ -3,7 +3,7 @@
 [![DOI](https://zenodo.org/badge/465379841.svg)](https://doi.org/10.5281/zenodo.18154793)
 
 https://github.com/user-attachments/assets/d14add7f-7124-4bd7-b960-313e480738c3
-> 👆🏼 Jellyfish dataset from [Kaggle](https://www.kaggle.com/datasets/anshtanwar/jellyfish-types); features extracted with [DinoV2](https://github.com/facebookresearch/dinov2) and projected using PCA. [Try this example in your browser!](https://mallorywittwer.github.io/featurescope/)
+> 👆🏼 Jellyfish dataset from [Kaggle](https://www.kaggle.com/datasets/anshtanwar/jellyfish-types); features extracted with [DinoV2](https://github.com/facebookresearch/dinov2) and projected using PCA.
 
 The **Featurescope** is a viewer that helps you understand how numerical features are distributed in a dataset of images, or among the objects of a segmented image.
 
@@ -74,7 +74,7 @@ df = df[df["area"].between(50, 5000)]  # Leave out specks and merged objects
 viewer = featurescope.view(df, images=image, labels=labels)
 ```
 
-Without `images`, the viewer shows the masks of the objects. To compute your own features, use the `extra_properties` of [regionprops_table](https://scikit-image.org/docs/stable/api/skimage.measure.html#skimage.measure.regionprops_table).
+Without `images`, the viewer shows the masks of the objects.
 
 ### Open or save the viewer
 
@@ -101,10 +101,8 @@ A few thousand images work well. The viewer takes up space in the notebook or in
 The viewer in the Python package is a build of the `web` folder. After changing the web application, run these commands in that folder:
 
 ```sh
-npm ci                       # Installs the dependencies
-npm run build:viewer         # Updates the viewer in the Python package
-python scripts/make-demo.py  # Updates the demo page (needs the jellyfish images in the data folder)
-npm run deploy               # Publishes the demo page
+npm ci                # Installs the dependencies
+npm run build:viewer  # Updates the viewer in the Python package
 ```
 
 ## License

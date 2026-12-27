@@ -45,17 +45,14 @@ share/python-wheels/
 *$py.class
 *.egg-info/
 *.egg
-**.png
-**.tif
 **.db
 **.csv
 data/
-web/demo/
 old/
 pretrained_models/
 trained_models/
-notebooks/
 **/_version.py
 todo.txt
+notebooks/
 
 DESIGN_REVIEW.md

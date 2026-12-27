@@ -24,5 +24,4 @@ Design choices made by the maintainer. Do not propose to change them again unles
 
 **Website**
 
-- design-audit: the website is a demo without folder upload, chosen over keeping the upload because it would be a second way to load data.
-- design-audit: the demo page is made with `web/scripts/make-demo.py` and is not committed, to keep the photos out of the repository.
+- design-audit: there is no hosted viewer or demo page, because `.open()` and saved files cover its use, and a demo has to be updated by hand.
