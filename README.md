@@ -36,7 +36,9 @@ The viewer in the Python package is a build of the `web` folder. After changing 
 
 ## Quick start
 
-If your images and a dataframe of features are already in Python, `featurescope.view()` opens the viewer directly. Each row of the dataframe is one image.
+If your images and a dataframe of features are already in Python, `featurescope.view()` opens the viewer directly. Each row of the dataframe is one image, or one object in a segmented image.
+
+**Images**
 
 ```python
 from pathlib import Path
@@ -58,6 +60,28 @@ viewer = featurescope.view(df, images=files)
 viewer                       # In a notebook (Jupyter, marimo): displays the viewer
 viewer.open()                # In a script: opens the viewer in your web browser
 viewer.save("viewer.html")   # Saves the viewer as a file that works offline
+```
+
+**Objects in a segmented image**
+
+Pass the label image as `labels`. The rows are matched with the objects by the `label` column, so you can filter or sort the dataframe first.
+
+```python
+import pandas as pd
+import skimage.data
+from skimage.measure import label, regionprops_table
+import featurescope
+
+image = skimage.data.coins()
+labels = label(image > 100)  # Each object has its own integer value
+
+df = pd.DataFrame(
+    regionprops_table(labels, image, properties=["label", "area", "eccentricity"])
+)
+df = df[df["area"] > 50]  # Keep only the large objects
+
+featurescope.view(df, images=image, labels=labels)  # Shows the image of each object
+featurescope.view(df, labels=labels)                # Shows the mask of each object
 ```
 
 Use `x`, `y` and `color` to choose the columns to display first, for example `featurescope.view(df, images=files, x="width", y="file_size")`.

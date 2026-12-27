@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from PIL import Image
+from skimage.measure import regionprops_table
 
 from featurescope import view, viewer
 
@@ -130,6 +131,67 @@ def test_columns_of_images_are_left_out(df):
     df["image"] = _constant_images(1, 2, 3)
     names = [name for name, _ in _read_data(view(df, df["image"])._page)["columns"]]
     assert names == ["id", "area", "species", "is_valid"]
+
+
+@pytest.fixture
+def labels() -> np.ndarray:
+    """Three objects: a square, a triangle and a rectangle, with the labels 1, 2 and 5."""
+    labels = np.zeros((12, 12), dtype=np.int32)
+    labels[0:3, 0:3] = 1
+    labels[4:8, 0:4] = np.tril(np.full((4, 4), 2))
+    labels[4:6, 6:11] = 5
+    return labels
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.float32])
+def test_objects_are_matched_by_label(labels, dtype):
+    """Test that filtered and reordered rows show their own object, with the same contrast."""
+    image = np.full(labels.shape, 255, dtype=dtype)  # Around the objects
+    image[labels == 1] = 0
+    image[labels == 2] = 51
+    image[labels == 5] = 102
+    df = pd.DataFrame(regionprops_table(labels, image, properties=["label", "area"]))
+    df = df[df["label"] != 1].sort_values("label", ascending=False)
+    original = df.copy()
+
+    for _ in range(2):
+        data = _read_data(view(df, images=image, labels=labels)._page)
+
+    assert dict(data["columns"]) == {"label": [5, 2], "area": [10, 10]}
+    crops = [np.asarray(_decode(url).convert("L")) for url in data["previews"]]
+    np.testing.assert_array_equal(crops[0], np.full((2, 5), 102))
+    np.testing.assert_array_equal(crops[1], np.tril(np.full((4, 4), 51)))
+    pd.testing.assert_frame_equal(df, original)
+
+
+def test_objects_without_an_image(labels):
+    """Test that the masks are shown."""
+    data = _read_data(view(pd.DataFrame({"label": [2, 1]}), labels=labels)._page)
+
+    masks = [np.asarray(_decode(url).convert("L")) for url in data["previews"]]
+    np.testing.assert_array_equal(masks[0], np.tril(np.full((4, 4), 255)))
+    np.testing.assert_array_equal(masks[1], np.full((3, 3), 255))
+
+
+def test_objects_in_an_rgb_image(labels):
+    image = np.zeros((*labels.shape, 3), dtype=np.uint8)
+    image[labels == 5] = [10, 20, 30]
+    data = _read_data(view(pd.DataFrame({"label": [5]}), image, labels=labels)._page)
+    assert _decode(data["previews"][0]).getcolors() == [(10, (10, 20, 30))]
+
+
+def test_wrong_objects(labels):
+    df = pd.DataFrame({"label": [1, 7, 2, 0]})
+    with pytest.raises(ValueError, match=r"not in `labels` \(2 in total\): 7, 0\."):
+        view(df, labels=labels)
+    with pytest.raises(ValueError, match="needs a column named 'label'"):
+        view(pd.DataFrame({"area": [1]}), labels=labels)
+    with pytest.raises(ValueError, match="2D array of integers.* type bool"):
+        view(df, labels=labels > 0)
+    with pytest.raises(ValueError, match=r"same size as `labels`.*\(5, 12\).*\(12, 12\)"):
+        view(df, images=labels[:5], labels=labels)
+    with pytest.raises(TypeError, match="Pass `images`, or `labels`"):
+        view(df)
 
 
 def test_text_cannot_end_the_data(df):

@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image, ImageOps
 from pandas.api.types import is_bool_dtype, is_integer_dtype, is_numeric_dtype
+from skimage.measure import regionprops
 from tqdm import tqdm
 
 from .featurizer import (
@@ -146,6 +147,43 @@ def _encode_images(images: list) -> Tuple[List[str], List[str]]:
     return thumbnails, previews
 
 
+def _crop_objects(
+    df: pd.DataFrame, labels: np.ndarray, image: Optional[np.ndarray] = None
+) -> List[np.ndarray]:
+    """Return a crop of the object of each row, on a black background. Without an image, the crops show the masks."""
+    if "label" not in df.columns:
+        raise ValueError(
+            "`df` needs a column named 'label' with the label of each object in `labels`. If you use `regionprops_table`, add \"label\" to its `properties`."
+        )
+    labels = np.asarray(labels)
+    if labels.ndim != 2 or not np.issubdtype(labels.dtype, np.integer):
+        raise ValueError(
+            f"`labels` must be a 2D array of integers, with a different value for each object. It has the shape {labels.shape} and type {labels.dtype}."
+        )
+
+    if image is None:
+        display_image = (labels != 0).astype(np.uint8) * 255
+    else:
+        image = np.asarray(image)
+        if image.shape[:2] != labels.shape or image.shape[2:] not in [(), (3,), (4,)]:
+            raise ValueError(
+                f"With `labels`, `images` must be one grayscale or RGB image of the same size as `labels`. It has the shape {image.shape}, and `labels` has the shape {labels.shape}."
+            )
+        # Convert the whole image at once, so that all objects have the same contrast
+        display_image = np.asarray(_to_display_image(image))
+
+    objects = {
+        region.label: region for region in regionprops(labels, intensity_image=display_image)
+    }
+    missing = [label for label in df["label"].unique() if label not in objects]
+    if missing:
+        listed = ", ".join(map(str, missing[:5])) + (", ..." if len(missing) > 5 else "")
+        raise ValueError(
+            f"Some values of the column 'label' are not in `labels` ({len(missing)} in total): {listed}."
+        )
+    return [objects[label].image_intensity for label in df["label"]]
+
+
 def _to_json_values(column: pd.Series) -> list:
     """Convert a column to numbers or text. Missing and infinite values become None."""
     column = column.infer_objects()
@@ -184,27 +222,36 @@ def _check_selection(columns: dict, x, y, color) -> None:
 
 def view(
     df: pd.DataFrame,
-    images: Sequence[Union[Path, str, np.ndarray]],
+    images: Union[Sequence[Union[Path, str, np.ndarray]], np.ndarray, None] = None,
     *,
+    labels: Optional[np.ndarray] = None,
     x: Optional[str] = None,
     y: Optional[str] = None,
     color: Optional[str] = None,
 ) -> Viewer:
     """
-    View images arranged by their features. Each row of the DataFrame is one image.
+    View images, or objects in a segmented image, arranged by their features. Each row of the DataFrame is one image or one object.
 
     In a notebook, the viewer is displayed as the output of the cell. In a script, use `view(...).open()` to open it in the web browser. Use `view(...).save("file.html")` to save it as a file, which contains the images.
 
-    Example
-    =======
+    Examples
+    ========
+
+    Images:
 
     df = pd.DataFrame({"area": [100, 200, 900], "mean": [5.1, 7.3, 6.2]})
     featurescope.view(df, images=["a.png", "b.png", "c.png"])
 
+    Objects in a segmented image:
+
+    df = pd.DataFrame(regionprops_table(labels, image, properties=["label", "area", "eccentricity"]))
+    featurescope.view(df, images=image, labels=labels)
+
     Parameters
     ==========
     - df: A Pandas DataFrame of features. It is not modified.
-    - images: The images, in the same order as the rows of `df`: a list of file paths (readable by Pillow's Image.open function) or NumPy arrays.
+    - images: The images, in the same order as the rows of `df`: a list of file paths (readable by Pillow's Image.open function) or NumPy arrays. With `labels`, the image that was segmented, as a NumPy array; without it, the viewer shows the masks of the objects.
+    - labels: To view objects, a 2D array in which each object has its own integer value. The column `label` of `df` says which object each row describes. Objects without a row are not shown.
     - x, y: The numeric columns to display first. By default, the first two are used.
     - color: The column used to color the images.
 
@@ -212,7 +259,11 @@ def view(
     ==========
     - A Viewer.
     """
-    if isinstance(images, (str, Path)):
+    if labels is not None:
+        images = _crop_objects(df, labels, images)
+    elif images is None:
+        raise TypeError("Pass `images`, or `labels` to view the objects of a segmented image.")
+    elif isinstance(images, (str, Path)):
         raise TypeError(
             "`images` must be a list with one image per row, not a single path. For a folder, use for example `sorted(Path(folder).glob('*.png'))`."
         )
