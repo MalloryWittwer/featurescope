@@ -13,9 +13,6 @@ The **Featurescope** is a viewer that helps you understand how numerical feature
 
 Image features can be measurements, embedding values, or other numerical outputs from image analysis.
 
-> [!NOTE]
-> Looking for the initial project, *Spheriscope*? You can find it on the [spheriscope](https://github.com/MalloryWittwer/spheriscope/tree/spheriscope) branch. However, we're not planning to develop this project further at the moment.
-
 ## Installation
 
 You can install the `featurescope` Python package using `pip`:
