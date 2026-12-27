@@ -1,4 +1,4 @@
-import { makeScale, makeTicks, toNumbers } from "./scale";
+import { formatValue, makeScale, makeTicks, toNumbers } from "./scale";
 
 const labels = (low, high) => makeTicks(low, high).map(({ label }) => label);
 
@@ -32,4 +32,19 @@ test("makeTicks returns round values within the range", () => {
   expect(labels(0.301, 0.309)).toEqual(["0.302", "0.304", "0.306", "0.308"]);
   expect(labels(1e6, 5e6)).toEqual(["1e+6", "2e+6", "3e+6", "4e+6", "5e+6"]);
   expect(labels(0, 4e-6)).toEqual(["0", "1e-6", "2e-6", "3e-6", "4e-6"]);
+});
+
+test("formatValue rounds decimals, but never whole digits", () => {
+  const values = [912, 74.3, 0.1 + 0.2, 549.3564912, 1234567.891, -1.23456789e-7, 0, "cat", null];
+  expect(values.map(formatValue)).toEqual([
+    "912",
+    "74.3",
+    "0.3",
+    "549.356",
+    "1234568",
+    "-1.23457e-7",
+    "0",
+    "cat",
+    "no value",
+  ]);
 });

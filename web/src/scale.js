@@ -55,3 +55,11 @@ export const makeTicks = (low, high) => {
     return { value, label: formatTick(value, step) };
   });
 };
+
+// Show whole numbers in full, and other numbers with at least 6 significant digits.
+export const formatValue = (value) => {
+  if (value === null) return "no value";
+  if (typeof value !== "number" || Number.isInteger(value)) return String(value);
+  const integerDigits = Math.floor(Math.log10(Math.abs(value))) + 1;
+  return String(Number(value.toPrecision(Math.min(15, Math.max(6, integerDigits)))));
+};

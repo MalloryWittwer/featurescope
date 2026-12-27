@@ -3,12 +3,14 @@ import "./canvas.css"
 import { Component } from "react";
 import Point from "./Point";
 import Tooltip from "./Tooltip";
+import { formatValue } from "../scale";
 
 class Canvas extends Component {
   constructor(props) {
     super(props);
     this.state = {
       toolTipImageUrl: null,
+      hoveredId: null,
     };
   }
 
@@ -67,11 +69,10 @@ class Canvas extends Component {
 
     if (!file) {
       console.warn("No matching uploaded file for path:", normalized);
-      return;
     }
 
-    // Most browsers cannot display TIFF files, so show the thumbnail instead
-    const url = /\.tiff?$/i.test(file.name)
+    // Most browsers cannot display TIFF files, so show the thumbnail instead (also if there is no file)
+    const url = !file || /\.tiff?$/i.test(file.name)
       ? `data:image/png;base64,${originalDataSet.thumbnail?.[rowIdx]}`
       : URL.createObjectURL(file);
 
@@ -81,13 +82,29 @@ class Canvas extends Component {
       URL.revokeObjectURL(prev);
     }
 
-    this.setState({ toolTipImageUrl: url });
+    this.setState({ toolTipImageUrl: url, hoveredId: imageID });
+  };
+
+  // File name and original values of the hovered image
+  getToolTipInfo = () => {
+    const { originalDataSet, featureX, featureY } = this.props;
+    const rowIdx = this.getRowIndexById(this.state.hoveredId);
+    if (rowIdx < 0) return { fileName: null, values: [] };
+
+    const names = ["label", featureX, featureY].filter(
+      (name, i, all) => originalDataSet[name] && all.indexOf(name) === i
+    );
+    return {
+      fileName: String(originalDataSet.image_file?.[rowIdx]).split(/[\\/]/).pop(),
+      values: names.map((name) => ({ name, value: formatValue(originalDataSet[name][rowIdx]) })),
+    };
   };
 
   render() {
     const { pointSize, displayDataSet, featureX, featureY, nHidden, ticksX, ticksY } = this.props;
-    const { toolTipImageUrl } = this.state;
+    const { toolTipImageUrl, hoveredId } = this.state;
     if (displayDataSet) {
+      const { fileName, values } = this.getToolTipInfo();
       return (
         <div
           id="canvas"
@@ -131,7 +148,13 @@ class Canvas extends Component {
           <div className="axes axis-vertical">
             <span>{featureY}</span><i class="fa-solid fa-right-long"></i>
           </div>
-          <Tooltip imageURL={toolTipImageUrl} />
+          <Tooltip
+            imageURL={toolTipImageUrl}
+            fileName={fileName}
+            values={values}
+            point={displayDataSet.find(({ id }) => id === hoveredId)}
+            pointSize={pointSize}
+          />
         </div>
       );
     } else {

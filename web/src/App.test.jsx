@@ -175,3 +175,39 @@ test.each([
   expect(screen.getByText(message)).toBeInTheDocument();
   expect(queryAll(".point")).toHaveLength(0);
 });
+
+test("the preview shows the file name and the original values", async () => {
+  const csv = [
+    ",label,area,mean,id,thumbnail,image_file",
+    "0,7,1234567,0.123456789,0,AAAA,C:\\data\\000.png",
+    "1,8,900,2.5,1,AAAA,/data/001.png",
+  ].join("\n");
+  const images = [0, 1].map((i) => new File(["x"], `00${i}.png`, { type: "image/png" }));
+  render(<App />);
+  await loadFolder([...images, new File([csv], "features.csv", { type: "text/csv" })]);
+  const info = () => queryAll(".tooltip-info > *").map((line) => line.textContent);
+
+  hoverPoint(0);
+  expect(info()).toEqual(["000.png", "label7", "area1234567", "mean0.123457"]);
+
+  hoverPoint(1);
+  expect(info()).toEqual(["001.png", "label8", "area900", "mean2.5"]);
+
+  selectFeature(0, "label");
+  selectFeature(1, "label");
+  expect(info()).toEqual(["001.png", "label8"]);
+});
+
+test("the preview shows the thumbnail of an image without a file", async () => {
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  render(<App />);
+  const [image0, , ...others] = makeFolder(3);
+  await loadFolder([image0, ...others]); // Without 001.png
+
+  hoverPoint(0);
+  hoverPoint(1);
+
+  expect(screen.getByAltText("tooltip")).toHaveAttribute("src", "data:image/png;base64,AAAA");
+  expect(screen.getByText("001.png")).toBeInTheDocument();
+  expect(warn).toHaveBeenCalled();
+});
