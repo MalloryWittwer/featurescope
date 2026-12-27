@@ -2,6 +2,27 @@ import { Component } from "react";
 import Canvas from "./components/Canvas";
 import Dropdown from "./components/Dropdown";
 import DropArea from "./components/DropArea";
+import { makeScale, makeTicks } from "./scale";
+
+// Keep the selected features that the new dataset has, and fill in the others
+// with its first features, so that a plot is visible right after loading.
+const selectFeatures = (selected, featureOptions) => {
+  const available = featureOptions.map((option) => option.value);
+  const kept = selected.map((feature) => (available.includes(feature) ? feature : null));
+  // Labels identify objects, so they are only plotted if the user selects them
+  const unused = available.filter((feature) => feature !== "label" && !kept.includes(feature));
+  return kept.map((feature) => feature ?? unused.shift() ?? null);
+};
+
+const getMissingPlotMessage = (featureOptions) => {
+  if (featureOptions.length === 0) {
+    return "No numeric feature found in the CSV file. Two are needed for a plot.";
+  }
+  if (featureOptions.length === 1) {
+    return `Only one numeric feature found in the CSV file (${featureOptions[0].label}). Two are needed for a plot.`;
+  }
+  return "Select a feature for X and Y to see the plot.";
+};
 
 class App extends Component {
   constructor(props) {
@@ -19,24 +40,26 @@ class App extends Component {
       featureOptions: [],
       originalDataSet: null,
       displayDataSet: null,
+      nHidden: 0,
+      ticksX: [],
+      ticksY: [],
       imageFileMap: null,
       xyClick01: [],
     };
   }
 
   onDropAreaTriggered = (imageFileMap, originalDataSet, featureOptions) => {
-    // Keep the selected features only if the new dataset has them
-    const keepIfAvailable = (feature) =>
-      featureOptions.some((option) => option.value === feature) ? feature : null;
-
-    this.setState((prev) => ({
-      imageFileMap,
-      originalDataSet,
-      featureOptions,
-      featureX: keepIfAvailable(prev.featureX),
-      featureY: keepIfAvailable(prev.featureY),
-      displayDataSet: null,
-    }), this.updateDataDisplay);
+    this.setState((prev) => {
+      const [featureX, featureY] = selectFeatures([prev.featureX, prev.featureY], featureOptions);
+      return {
+        imageFileMap,
+        originalDataSet,
+        featureOptions,
+        featureX,
+        featureY,
+        displayDataSet: null,
+      };
+    }, this.updateDataDisplay);
   }
 
   setFeatureX = (featureX) => {
@@ -83,17 +106,53 @@ class App extends Component {
       return;
     }
 
+    const scaleX = makeScale(originalXPos);
+    const scaleY = makeScale(originalYPos);
+
     const displayDataSet = [];
     const len = Math.min(originalXPos.length, originalYPos.length);
 
     for (let idx = 0; idx < len; idx++) {
-      const [displayXPos, displayYPos] = this.originToDisplay(originalXPos[idx], originalYPos[idx]);
+      // Images without a value have no position
+      if (originalXPos[idx] === null || originalYPos[idx] === null) continue;
+
+      const [displayXPos, displayYPos] = this.originToDisplay(
+        scaleX.toPosition(originalXPos[idx]),
+        scaleY.toPosition(originalYPos[idx])
+      );
       const id = Array.isArray(originalDataSet.id) ? originalDataSet.id[idx] : originalDataSet.id;
       const thumbnail = Array.isArray(originalDataSet.thumbnail) ? originalDataSet.thumbnail[idx] : originalDataSet.thumbnail;
       displayDataSet.push({ id, x: displayXPos, y: displayYPos, thumbnail });
     }
 
-    this.setState({ displayDataSet });
+    this.setState({
+      displayDataSet,
+      nHidden: len - displayDataSet.length,
+      ...(displayDataSet.length > 0 ? this.getTicks(scaleX, scaleY) : { ticksX: [], ticksY: [] }),
+    });
+  };
+
+  // Axis values in the visible part of the plot, with their display positions
+  getTicks = (scaleX, scaleY) => {
+    const { originX, originY, canvasSizeX, canvasSizeY } = this.state;
+    const [left, top] = this.displayToOrigin(0, 0);
+    const [right, bottom] = this.displayToOrigin(canvasSizeX, canvasSizeY);
+
+    const ticksX = makeTicks(scaleX.toValue(left - originX), scaleX.toValue(right - originX));
+    const ticksY = makeTicks(
+      scaleY.toValue(1 - (bottom - originY)),
+      scaleY.toValue(1 - (top - originY))
+    );
+    return {
+      ticksX: ticksX.map(({ value, label }) => ({
+        label,
+        position: this.originToDisplay(scaleX.toPosition(value), 0)[0],
+      })),
+      ticksY: ticksY.map(({ value, label }) => ({
+        label,
+        position: this.originToDisplay(0, scaleY.toPosition(value))[1],
+      })),
+    };
   };
 
   resetDisplayBounds = () => {
@@ -202,6 +261,9 @@ class App extends Component {
       imageFileMap,
       featureX,
       featureY,
+      nHidden,
+      ticksX,
+      ticksY,
     } = this.state;
 
     return (
@@ -213,6 +275,10 @@ class App extends Component {
           imageFileMap={imageFileMap}
           featureX={featureX}
           featureY={featureY}
+          nHidden={nHidden}
+          ticksX={ticksX}
+          ticksY={ticksY}
+          missingPlotMessage={originalDataSet && getMissingPlotMessage(featureOptions)}
         />
         <div className="side-pannel">
           <div className="dropdown-wrapper">

@@ -1,6 +1,10 @@
 import "./droparea.css"
 import { Component } from "react";
 import Papa from "papaparse";
+import { toNumbers } from "../scale";
+
+// The column without a name is the index of the dataframe
+const NON_FEATURE_KEYS = ["", "id", "image_file", "thumbnail"];
 
 class DropArea extends Component {
     constructor(props) {
@@ -127,9 +131,10 @@ class DropArea extends Component {
     };
 
     buildFeatureOptions = (originalDataSet) => {
-        const excludeKeys = ["id", "image_file", "thumbnail"];
+        // Only numeric columns can be placed on an axis
         return Object.keys(originalDataSet)
-            .filter((key) => !excludeKeys.includes(key))
+            .filter((key) => !NON_FEATURE_KEYS.includes(key))
+            .filter((key) => toNumbers(originalDataSet[key]) !== null)
             .map((key) => ({ value: key, label: key }));
     };
 
@@ -140,6 +145,9 @@ class DropArea extends Component {
         for (const c of cols) out[c] = [];
         for (const row of rows) {
             for (const c of cols) out[c].push(row[c] ?? null);
+        }
+        for (const c of cols) {
+            if (!NON_FEATURE_KEYS.includes(c)) out[c] = toNumbers(out[c]) ?? out[c];
         }
         return out;
     };

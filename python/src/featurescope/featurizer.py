@@ -81,43 +81,28 @@ def _encode_thumbnail(pil_image: Image.Image) -> str:
     return encoded_thumbnail
 
 
-def _normalize_numeric_columns(
-    df: pd.DataFrame, margin_rel: float = 0.2
-) -> pd.DataFrame:
-    """Rescale the values of the numeric columns of a DataFrame to the relative range at which they should be displayed in fraction of the width or height of the canvas.
-    We use a min-max normalization and reduce the range of output values by a small margin. The effective output range is given by [margin_rel/2, 1-margin_rel/2].
-    The output range determines how spread out data points are along the width/height of the canvas in the web app.
+def _contains_images(column: pd.Series) -> bool:
+    """Check if a DataFrame column contains images (NumPy arrays or PIL images)."""
+    return any(isinstance(value, (np.ndarray, Image.Image)) for value in column)
+
+
+def _prepare_for_viewer(df: pd.DataFrame) -> pd.DataFrame:
+    """Keep the original values of all columns, except those that contain images, and add the columns needed by the web app.
+    The web app rescales the values to display them.
     """
-    df_normed = df.copy()
-
-    # Select only numeric columns to normalize
-    numeric_cols = df_normed.select_dtypes(include=[np.number]).columns
-    if len(numeric_cols) == 0:
-        return df_normed
-
-    mins = df_normed[numeric_cols].min()
-    maxs = df_normed[numeric_cols].max()
-    ranges = maxs - mins
-
-    # to avoid division by zero:
-    ranges = ranges.replace(0, 1)
-
-    df_normed[numeric_cols] = (df_normed[numeric_cols] - mins) / ranges
-
-    # Extra relative "margin"
-    df_normed[numeric_cols] = df_normed[numeric_cols] * (1 - margin_rel)
-    df_normed[numeric_cols] = df_normed[numeric_cols] + (margin_rel / 2)
+    viewer_cols = ["id", "thumbnail", "image_file"]
+    is_kept = [
+        name not in viewer_cols and not _contains_images(column)
+        for name, column in df.items()
+    ]
+    df_viewer = df.loc[:, is_kept].copy()
 
     # Add the image ID (the index may have duplicates or text, so use the row number)
-    df_normed["id"] = range(len(df_normed))
+    df_viewer["id"] = range(len(df))
+    df_viewer["thumbnail"] = df["thumbnail"]
+    df_viewer["image_file"] = df["image_file"]
 
-    # Keep only numeric columns + thumbnail and image_file columns
-    numeric_cols = df_normed.select_dtypes(include=[np.number]).columns
-    df_normed_numeric = df_normed[numeric_cols].copy()
-    df_normed_numeric["thumbnail"] = df_normed["thumbnail"]
-    df_normed_numeric["image_file"] = df_normed["image_file"]
-
-    return df_normed_numeric
+    return df_viewer
 
 
 def _save_csv(df: pd.DataFrame, images_path: Path) -> Path:
@@ -209,9 +194,9 @@ def apply_to_images(
     for key in list(records[0].keys()):
         df[key] = [record[key] for record in records]
 
-    # Normalize and save dataframe
-    df_normed = _normalize_numeric_columns(df)
-    return _save_csv(df_normed, images_path)
+    # Save dataframe
+    df_viewer = _prepare_for_viewer(df)
+    return _save_csv(df_viewer, images_path)
 
 def apply_to_label_image(
     images_dir: Union[Path, str],
@@ -279,9 +264,9 @@ def apply_to_label_image(
     for key in list(records[0].keys()):
         df[key] = [record[key] for record in records]
 
-    # Normalize and save dataframe
-    df_normed = _normalize_numeric_columns(df)
-    return _save_csv(df_normed, images_path)
+    # Save dataframe
+    df_viewer = _prepare_for_viewer(df)
+    return _save_csv(df_viewer, images_path)
 
 def apply_from_images_df(
     df: pd.DataFrame,
@@ -365,8 +350,8 @@ def apply_from_images_df(
 
     # We now have image_path values
     df["thumbnail"] = thumbnails
-    df_normed = _normalize_numeric_columns(df)
-    return _save_csv(df_normed, images_path)
+    df_viewer = _prepare_for_viewer(df)
+    return _save_csv(df_viewer, images_path)
 
 def apply_from_label_image_df(
     df: pd.DataFrame,
@@ -444,6 +429,6 @@ def apply_from_label_image_df(
     df["thumbnail"] = encoded_thumbnails
     df["image_file"] = image_files
 
-    # Normalize and save dataframe
-    df_normed = _normalize_numeric_columns(df)
-    return _save_csv(df_normed, images_path)
+    # Save dataframe
+    df_viewer = _prepare_for_viewer(df)
+    return _save_csv(df_viewer, images_path)

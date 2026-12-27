@@ -152,20 +152,6 @@ def test_apply_to_images_ignores_non_image_files(images_dir_with_samples_and_noi
     assert len(df) == 3  # Only 3 image files, not 5
 
 
-def test_apply_to_images_normalization(images_dir_with_samples):
-    """Test that numeric columns are normalized to [0, 1]."""
-    csv_path = apply_to_images(
-        images_dir=images_dir_with_samples,
-        featurizer_func=minmax_featurizer,
-    )
-
-    df = pd.read_csv(csv_path, index_col=0)
-
-    # Check that numeric columns are in [0, 1]
-    assert (df["min"] >= 0).all() and (df["min"] <= 1).all()
-    assert (df["max"] >= 0).all() and (df["max"] <= 1).all()
-
-
 def test_apply_to_images_with_featurizer_params(images_dir_with_samples):
     """Test that featurizer kwargs are passed correctly."""
     csv_path = apply_to_images(
@@ -179,8 +165,8 @@ def test_apply_to_images_with_featurizer_params(images_dir_with_samples):
     assert len(df) == 3
 
 
-def test_apply_to_images_mixed_types_drops_non_numeric(images_dir_with_samples):
-    """Test that non-numeric values are kept but not normalized."""
+def test_apply_to_images_mixed_types(images_dir_with_samples):
+    """Test that numeric and text values are both saved unchanged."""
     csv_path = apply_to_images(
         images_dir=images_dir_with_samples,
         featurizer_func=mixed_type_featurizer,
@@ -188,13 +174,10 @@ def test_apply_to_images_mixed_types_drops_non_numeric(images_dir_with_samples):
 
     df = pd.read_csv(csv_path, index_col=0)
 
-    # Numeric columns should exist and be normalized
-    assert "numeric_val" in df.columns
-    assert "another_numeric" in df.columns
-    assert (df["numeric_val"] >= 0).all() and (df["numeric_val"] <= 1).all()
-
-    # Non-numeric column should exist but with original values
-    assert "text_val" not in df.columns
+    images = [np.asarray(Image.open(f)) for f in df["image_file"]]
+    assert df["numeric_val"].tolist() == pytest.approx([i.mean() for i in images])
+    assert df["another_numeric"].tolist() == [i.max() for i in images]
+    assert df["text_val"].tolist() == ["some_text"] * 3
 
 
 def test_apply_to_images_empty_dict_featurizer(images_dir_with_samples):
@@ -330,8 +313,8 @@ def test_apply_to_images_thumbnail_contrast(temp_images_dir, low, high, dtype):
     np.testing.assert_array_equal(featurizer_inputs[0], ramp)
 
 
-def test_apply_to_images_normalized_values(temp_images_dir):
-    """Test that values are rescaled to [0.1, 0.9], in proportion to the original values."""
+def test_apply_to_images_original_values(temp_images_dir):
+    """Test that the CSV contains the values returned by the featurizer."""
     for file_name, value in {"a.png": 5, "b.png": 0, "c.png": 10}.items():
         img = Image.fromarray(np.full((8, 8), value, dtype=np.uint8))
         img.save(Path(temp_images_dir) / file_name)
@@ -340,4 +323,4 @@ def test_apply_to_images_normalized_values(temp_images_dir):
 
     df = pd.read_csv(csv_path, index_col=0)
     mean_by_file = {Path(f).name: m for f, m in zip(df["image_file"], df["mean"])}
-    assert mean_by_file == pytest.approx({"a.png": 0.5, "b.png": 0.1, "c.png": 0.9})
+    assert mean_by_file == pytest.approx({"a.png": 5, "b.png": 0, "c.png": 10})

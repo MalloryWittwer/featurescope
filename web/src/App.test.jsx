@@ -11,8 +11,10 @@ const makeFolder = (
   { prefix = "", features = ["area", "mean"], extension = "png" } = {}
 ) => {
   const names = Array.from({ length: nImages }, (_, i) => `${prefix}00${i}.${extension}`);
-  const rows = names.map((name, i) => `${i},0.${i + 1},0.${i + 1},${i},AAAA,images/${name}`);
-  const csv = [`,${features.join()},id,thumbnail,image_file`, ...rows].join("\n");
+  const rows = names.map((name, i) =>
+    [i, ...features.map(() => `0.${i + 1}`), i, "AAAA", `images/${name}`].join()
+  );
+  const csv = [["", ...features, "id", "thumbnail", "image_file"].join(), ...rows].join("\n");
   return [
     ...names.map((name) => new File(["x"], name, { type: `image/${extension}` })),
     new File([csv], "features.csv", { type: "text/csv" }),
@@ -24,10 +26,18 @@ const loadFolder = async (files) => {
   await screen.findByText(String(files.length - 1)); // Number of images, in the side panel
 };
 
-const selectFeature = (dropdownIndex, name) => {
-  fireEvent.keyDown(screen.getAllByRole("combobox")[dropdownIndex], { key: "ArrowDown" });
-  fireEvent.click(screen.getByText(name));
+const openDropdown = (index) => {
+  fireEvent.keyDown(screen.getAllByRole("combobox")[index], { key: "ArrowDown" });
+  return queryAll("[id*=-option-]");
 };
+
+const selectFeature = (dropdownIndex, name) => {
+  const options = openDropdown(dropdownIndex);
+  fireEvent.click(options.find((option) => option.textContent === name));
+};
+
+const selectedFeatures = () =>
+  queryAll(".range-container").map((dropdown) => dropdown.textContent.replace(/^.*\([XY]\)/, ""));
 
 const hoverPoint = (index) => fireEvent.mouseEnter(queryAll(".point")[index]);
 
@@ -75,7 +85,7 @@ test("loading a second folder with the same features shows its points", async ()
   expect(within(queryAll(".side-pannel")[0]).getByText("mean")).toBeInTheDocument();
 });
 
-test("loading a second folder without the selected features resets the view", async () => {
+test("loading a second folder without the selected features plots its first features", async () => {
   render(<App />);
   await loadFolder(makeFolder(3));
   selectFeature(0, "area");
@@ -83,13 +93,10 @@ test("loading a second folder without the selected features resets the view", as
 
   await loadFolder(makeFolder(5, { prefix: "b", features: ["width", "height"] }));
 
-  expect(queryAll(".point")).toHaveLength(0);
+  expect(selectedFeatures()).toEqual(["width", "height"]);
+  expect(queryAll(".point")).toHaveLength(5);
   expect(screen.queryByText("area")).not.toBeInTheDocument();
   expect(screen.queryByText("mean")).not.toBeInTheDocument();
-
-  selectFeature(0, "width");
-  selectFeature(1, "height");
-  expect(queryAll(".point")).toHaveLength(5);
 });
 
 test.each(["tif", "tiff", "TIF"])(
@@ -106,3 +113,65 @@ test.each(["tif", "tiff", "TIF"])(
     expect(screen.getByAltText("tooltip")).toHaveAttribute("src", "data:image/png;base64,AAAA");
   }
 );
+
+
+test("the plot shows real values and hides images without a value", async () => {
+  const csv = [
+    ",area,mean,species,id,thumbnail,image_file",
+    "0,100,5,a,0,AAAA,000.png",
+    "1,200,,b,1,AAAA,001.png",
+    "2,900,7,a,2,AAAA,002.png",
+  ].join("\n");
+  const images = [0, 1, 2].map((i) => new File(["x"], `00${i}.png`, { type: "image/png" }));
+  render(<App />);
+  await loadFolder([...images, new File([csv], "features.csv", { type: "text/csv" })]);
+
+  expect(openDropdown(0).map((option) => option.textContent)).toEqual(["area", "mean"]);
+
+  // The canvas is 800 pixels wide: 100 is at 10% and 900 at 90%
+  expect(queryAll(".point").map((p) => p.style.left)).toEqual(["71px", "711px"]);
+  expect(screen.getByText("1 image not shown (no value)")).toBeInTheDocument();
+  expect(queryAll(".tick-horizontal").map((t) => t.textContent)).toContain("400");
+  expect(screen.getByText("400").style.left).toBe("320px"); // At 40%, by the same rule
+
+  // At 2x zoom, positions are twice as far from the center (400 pixels)
+  fireEvent.wheel(queryAll("#canvas")[0], { deltaY: 300 });
+  expect(screen.getByText("400").style.left).toBe("240px");
+});
+
+test("loading a folder shows a plot of its first two features", async () => {
+  render(<App />);
+  await loadFolder(makeFolder(3, { features: ["label", "area", "mean"] }));
+
+  // Labels identify objects, so they are not selected
+  expect(selectedFeatures()).toEqual(["area", "mean"]);
+  expect(queryAll(".point")).toHaveLength(3);
+
+  expect(openDropdown(0).map((option) => option.textContent)).toEqual(["label", "area", "mean"]);
+});
+
+test("a selected feature is kept, and not selected twice, in a folder without the other", async () => {
+  render(<App />);
+  await loadFolder(makeFolder(3));
+  selectFeature(0, "mean");
+  selectFeature(1, "area");
+
+  await loadFolder(makeFolder(5, { prefix: "b", features: ["mean", "width"] }));
+
+  expect(selectedFeatures()).toEqual(["mean", "width"]);
+  expect(queryAll(".point")).toHaveLength(5);
+});
+
+test.each([
+  [[], "No numeric feature found in the CSV file. Two are needed for a plot."],
+  [["area"], "Only one numeric feature found in the CSV file (area). Two are needed for a plot."],
+  [["label", "area"], "Select a feature for X and Y to see the plot."],
+])("a folder with the features %j shows a message", async (features, message) => {
+  render(<App />);
+  expect(screen.queryByText(/plot/)).not.toBeInTheDocument();
+
+  await loadFolder(makeFolder(3, { features }));
+
+  expect(screen.getByText(message)).toBeInTheDocument();
+  expect(queryAll(".point")).toHaveLength(0);
+});

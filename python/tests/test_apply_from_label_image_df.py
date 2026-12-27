@@ -20,7 +20,9 @@ def test_rows_are_matched_with_objects_by_label(tmp_path):
     result = pd.read_csv(csv_path, index_col=0)
     crops = [np.unique(Image.open(f)).tolist() for f in result["image_file"]]
     assert crops == [[30], [10], [20]]
-    assert result["feature"].tolist() == pytest.approx([0.9, 0.1, 0.5])
+    assert result["feature"].tolist() == [10, 0, 5]
+    assert result["label"].tolist() == [3, 1, 2]
+    assert "image_intensity" not in result.columns
 
 
 def test_labels_must_match(tmp_path):

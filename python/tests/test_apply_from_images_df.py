@@ -77,7 +77,7 @@ def test_filename_column_matches_rows_with_images(tmp_path):
     result = pd.read_csv(csv_path, index_col=0)
     assert [Path(f).name for f in result["image_file"]] == ["c.png", "a.png", "b.png"]
     assert [_thumbnail_value(t) for t in result["thumbnail"]] == [30, 10, 20]
-    assert result["feature"].tolist() == pytest.approx([0.9, 0.1, 0.5])
+    assert result["feature"].tolist() == [10, 0, 5]
 
 
 def test_image_column_saves_images_in_row_order(tmp_path):
@@ -92,7 +92,7 @@ def test_image_column_saves_images_in_row_order(tmp_path):
     saved = [np.unique(Image.open(f)).tolist() for f in result["image_file"]]
     assert saved == [[30], [10], [20]]
     assert [_thumbnail_value(t) for t in result["thumbnail"]] == values
-    assert result["feature"].tolist() == pytest.approx([0.9, 0.1, 0.5])
+    assert result["feature"].tolist() == [10, 0, 5]
 
 
 @pytest.mark.parametrize("index", [[0, 1, 0], ["a", "b", "c"], [7, 3, 5]])
@@ -104,3 +104,24 @@ def test_ids_are_unique_for_any_index(tmp_path, index):
     csv_path = apply_from_images_df(df, tmp_path, image_column="image")
 
     assert pd.read_csv(csv_path)["id"].tolist() == [0, 1, 2]
+
+
+def test_original_values_are_saved(tmp_path):
+    """Test that all columns are saved unchanged, except those that contain images."""
+    df = pd.DataFrame(
+        {
+            "image": [np.zeros((8, 8), dtype=np.uint8)] * 3,
+            "label": [1, 2, 3],
+            "area": [100, 200, 900],
+            "mean": [0.5, np.nan, 1.5],
+            "species": ["a", "b", "a"],
+            "is_valid": [True, False, True],
+        }
+    )
+
+    csv_path = apply_from_images_df(df.copy(), tmp_path, image_column="image")
+
+    result = pd.read_csv(csv_path, index_col=0)
+    features = ["label", "area", "mean", "species", "is_valid"]
+    pd.testing.assert_frame_equal(result[features], df[features])
+    assert result.columns.tolist() == [*features, "id", "thumbnail", "image_file"]

@@ -85,7 +85,7 @@ class Canvas extends Component {
   };
 
   render() {
-    const { pointSize, displayDataSet, featureX, featureY } = this.props;
+    const { pointSize, displayDataSet, featureX, featureY, nHidden, ticksX, ticksY } = this.props;
     const { toolTipImageUrl } = this.state;
     if (displayDataSet) {
       return (
@@ -110,6 +110,21 @@ class Canvas extends Component {
               );
             })}
           </div>
+          {ticksX.map(({ label, position }) => (
+            <div key={label} className="tick tick-horizontal" style={{ left: `${position}px` }}>
+              {label}
+            </div>
+          ))}
+          {ticksY.map(({ label, position }) => (
+            <div key={label} className="tick tick-vertical" style={{ top: `${position}px` }}>
+              {label}
+            </div>
+          ))}
+          {nHidden > 0 && (
+            <div className="hidden-note">
+              {nHidden} {nHidden === 1 ? "image" : "images"} not shown (no value)
+            </div>
+          )}
           <div className="axes axis-horizontal">
             <span>{featureX}</span><i class="fa-solid fa-right-long"></i>
           </div>
@@ -120,7 +135,12 @@ class Canvas extends Component {
         </div>
       );
     } else {
-      return <div id="canvas"></div>;
+      const { missingPlotMessage } = this.props;
+      return (
+        <div id="canvas">
+          {missingPlotMessage && <p className="canvas-message">{missingPlotMessage}</p>}
+        </div>
+      );
     }
   }
 }

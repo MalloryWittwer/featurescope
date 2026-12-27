@@ -15,12 +15,6 @@
     position: relative;
 }
 
-@media screen and (max-width: 768px) {
-    #canvas {
-        height: 60vh;
-    }
-}
-
 .axes {
     position: absolute;
     color: white;
@@ -34,13 +28,58 @@
 }
 
 .axis-horizontal {
-    bottom: -30px;
+    bottom: -42px;
     left: 50%;
     transform: translateX(-50%);
 }
 
 .axis-vertical {
-    left: -12px;
+    left: -28px;
     top: 50%;
     transform: translateX(-50%) translateY(-50%) rotate(-90deg);
+}
+
+.tick {
+    position: absolute;
+    color: white;
+    font-size: 0.75rem;
+    line-height: 16px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.tick-horizontal {
+    bottom: -17px;
+    transform: translateX(-50%);
+}
+
+.tick-vertical {
+    left: -9px;
+    transform: translateX(-50%) translateY(-50%) rotate(-90deg);
+}
+
+.canvas-message {
+    margin: 0;
+    padding: 40px 20px;
+    color: #282c34;
+    text-align: center;
+}
+
+.hidden-note {
+    position: absolute;
+    right: 0;
+    bottom: -37px;
+    color: white;
+    font-size: 0.8rem;
+}
+
+@media screen and (max-width: 768px) {
+    #canvas {
+        height: calc(60vh - 20px);
+        margin-bottom: 20px;
+    }
+
+    .hidden-note {
+        right: 45px;
+    }
 }

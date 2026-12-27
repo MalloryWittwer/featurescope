@@ -84,9 +84,9 @@ def test_features_belong_to_their_object(tmp_path):
     )
 
     result = pd.read_csv(csv_path, index_col=0)
-    # Two values are normalized to 0.1 (lowest) and 0.9 (highest)
-    assert result["area"].tolist() == pytest.approx([0.1, 0.9])
-    assert result["mean"].tolist() == pytest.approx([0.9, 0.1])
+    assert result["label"].tolist() == [1, 2]
+    assert result["area"].tolist() == [6, 20]
+    assert result["mean"].tolist() == [100, 50]
     crops = [np.asarray(Image.open(f)) for f in result["image_file"]]
     assert [crop.shape for crop in crops] == [(2, 3), (4, 5)]
     assert [np.unique(crop).tolist() for crop in crops] == [[100], [50]]
