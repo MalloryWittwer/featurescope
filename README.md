@@ -9,7 +9,7 @@ The **Featurescope** is a viewer that helps you understand how numerical feature
 
 - Open it from Python, in a notebook or in your web browser.
 - Choose which features to plot in X and Y, and a column to color by.
-- Explore the data by zooming in and out of the canvas, and hover over an image to see its values.
+- Explore the data by zooming in and out and hovering over images.
 
 Image features can be measurements, embedding values, or other numerical outputs from image analysis.
 
@@ -31,9 +31,11 @@ pip install -e python
 
 ## Usage
 
-`featurescope.view()` shows a Pandas dataframe of features together with the images. Each row of the dataframe is one image, or one object in a segmented image.
+`featurescope.view()` shows a Pandas dataframe of features together with the images. The rows in the dataframe either represent images, objects in a segmented image.
 
 ### Images
+
+![image-workflow](./assets/image-workflow.png )
 
 Pass a list of image files, or of NumPy arrays, in the same order as the rows.
 
@@ -53,9 +55,13 @@ df = pd.DataFrame([compute_features(imread(file)) for file in files])
 viewer = featurescope.view(df, images=files)
 ```
 
+➡️ For more details, see our notebook tutorial: [image_dataset_features.ipynb](./notebooks/image_dataset_features.ipynb)
+
 ### Objects in a segmented image
 
-Pass the image and the label image, in which each object has its own integer value. The rows are matched with the objects by the `label` column, so you can filter or sort the dataframe first.
+![labels-workflow](./assets/labels-workflow.png)
+
+Pass the image and the label image, in which each object has its own integer value.
 
 ```python
 import pandas as pd
@@ -69,12 +75,11 @@ labels = label(image > 100)
 df = pd.DataFrame(
     regionprops_table(labels, image, properties=["label", "area", "eccentricity"])
 )
-df = df[df["area"].between(50, 5000)]  # Leave out specks and merged objects
 
 viewer = featurescope.view(df, images=image, labels=labels)
 ```
 
-Without `images`, the viewer shows the masks of the objects.
+➡️ For more details, see our notebook tutorial: [segmentation_mask_features.ipynb](./notebooks/segmentation_mask_features.ipynb)
 
 ### Open or save the viewer
 
@@ -85,16 +90,6 @@ viewer.save("viewer.html")  # Saves the viewer as a file that works offline
 ```
 
 Use `x`, `y` and `color` to choose the columns to display first, for example `featurescope.view(df, images=files, x="mean", y="std")`.
-
-## FAQ
-
-### Does the data remain local?
-
-Yes! Your images are *not* uploaded to a remote server. However, the viewer contains small copies of them (up to 256 pixels wide or high). If you share the saved file, or a notebook that displays the viewer, you also share these images.
-
-### How many images can I view?
-
-A few thousand images work well. The viewer takes up space in the notebook or in the saved file: about 45 MB for 3,000 photos.
 
 ## Development
 

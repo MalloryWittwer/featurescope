@@ -53,6 +53,5 @@ pretrained_models/
 trained_models/
 **/_version.py
 todo.txt
-notebooks/
 
 DESIGN_REVIEW.md
